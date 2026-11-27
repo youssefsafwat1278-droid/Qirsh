@@ -755,14 +755,21 @@ class _ManualTransactionSheetState
         )),
         // Transfer saves keep no merchant, so the field is not offered.
         const SizedBox(height: AppSpacing.s3),
-        _labelled(context, context.l10n.mtMerchantOptional,
-            (labelText) => TextField(
-          controller: _merchant,
-          decoration: InputDecoration(
-            labelText: labelText,
-            prefixIcon: const Icon(AppLucideIcons.store),
+        _labelled(
+          context,
+          _type == TransactionTypeEntity.income
+              ? context.l10n.mtIncomeSourceOptional
+              : context.l10n.mtMerchantOptional,
+          (labelText) => TextField(
+            controller: _merchant,
+            decoration: InputDecoration(
+              labelText: labelText,
+              prefixIcon: Icon(_type == TransactionTypeEntity.income
+                  ? AppLucideIcons.banknote
+                  : AppLucideIcons.store),
+            ),
           ),
-        )),
+        ),
         ],
         const SizedBox(height: AppSpacing.s3),
         OutlinedButton.icon(

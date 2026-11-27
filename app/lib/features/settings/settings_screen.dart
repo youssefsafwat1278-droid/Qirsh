@@ -1,6 +1,7 @@
 import 'profile_image_store.dart';
 import '../../core/utils/l10n_ext.dart';
 import '../capture/widgets/sms_auto_capture_enable.dart';
+import '../help/qirsh_tips_screen.dart';
 import '../capture/services/native_capture_bridge.dart';
 import '../capture/services/android_sms_capture_service.dart';
 import 'dart:async';
@@ -24,6 +25,7 @@ import '../../core/di/app_providers.dart';
 import '../planning_sync/planning_conflicts_sheet.dart';
 import 'sign_out_sheet.dart';
 import 'learned_rules_screen.dart';
+import 'financial_month_setting.dart';
 import 'sign_in_methods_sheet.dart';
 import '../../data/catalog/catalog_daos.dart';
 import '../../core/security/app_lock_service.dart';
@@ -459,6 +461,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           3,
           SettingsV2Group(label: l10n.setSettings, children: [
             _NavTile(
+              icon: AppLucideIcons.calendarDays,
+              title: l10n.financialMonthTitle,
+              value: switch (ref.watch(financialMonthStartDayProvider).valueOrNull) {
+                final int day => l10n.financialMonthDay(day),
+                _ => null,
+              },
+              onTap: () => showFinancialMonthSetting(context, ref),
+            ),
+            _NavTile(
               key: const ValueKey('settings-page-account'),
               icon: AppLucideIcons.user,
               title: l10n.setAccountData,
@@ -541,6 +552,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               icon: AppLucideIcons.info,
               title: l10n.setAboutQirsh,
               onTap: () => _showAboutApp(context),
+            ),
+            _NavTile(
+              icon: AppLucideIcons.sparkles,
+              title: l10n.qirshTipsTitle,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const QirshTipsScreen()),
+              ),
             ),
             _NavTile(
               icon: AppLucideIcons.helpCircle,

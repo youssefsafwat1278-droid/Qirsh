@@ -151,7 +151,10 @@ class _DateRangeChips extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final range = ref.watch(transactionsDateRangeProvider);
+    final range = effectiveTransactionsRange(
+      ref.watch(transactionsDateRangeProvider),
+      monthStartDay: ref.watch(financialMonthStartDayValueProvider),
+    );
 
     return GlassSelector(
       icon: AppLucideIcons.calendarDays,
@@ -190,7 +193,9 @@ class _DateRangeChips extends ConsumerWidget {
     TransactionsDateRange current,
   ) async {
     var from = current.from;
-    var to = current.to;
+    var to = current.preset == TransactionsDatePreset.previousMonth
+        ? current.to.subtract(const Duration(microseconds: 1))
+        : current.to;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

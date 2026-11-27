@@ -1,4 +1,5 @@
 import '../entities/report_models.dart';
+import 'financial_period.dart';
 import 'money.dart';
 
 /// The daily-spend arithmetic behind Home's «المصروفات اليومية» card.
@@ -64,6 +65,7 @@ Money? dailyAllowance({
   required Money monthlyLimit,
   required Money spentThisMonth,
   required DateTime now,
+  DateTime? monthEnd,
 }) {
   if (monthlyLimit.isZero || monthlyLimit.isNegative) return null;
   if (monthlyLimit.currency != spentThisMonth.currency) return null;
@@ -72,10 +74,10 @@ Money? dailyAllowance({
   if (remaining.isNegative || remaining.isZero) {
     return Money.zero(monthlyLimit.currency);
   }
-  // Day 0 of the next month == last day of this one, so this is the count of
-  // days in the current month.
-  final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
-  final daysLeft = daysInMonth - now.day + 1; // today counts as available
+  final daysLeft = FinancialPeriod.calendarDaysBetween(
+    now.toLocal(),
+    monthEnd ?? FinancialPeriod.month(now).to,
+  ); // today counts as available
   if (daysLeft <= 0) return remaining;
   return remaining.applyRate(
     rateNumerator: BigInt.one,

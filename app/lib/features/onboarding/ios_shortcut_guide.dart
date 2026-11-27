@@ -79,6 +79,8 @@ class IosShortcutGuide extends StatelessWidget {
         const ShortcutGuideVideo(),
         const SizedBox(height: 16),
         ShortcutSetupActions(currencyCode: _shortcutCurrency(currencyCode)),
+        const SizedBox(height: 12),
+        const QirshSrShortcutTile(),
         const SizedBox(height: 20),
         ExpansionTile(
           title: Text(context.l10n.shortcutManualSteps,

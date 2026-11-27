@@ -262,15 +262,15 @@ class DriftTransactionRepository implements TransactionRepository {
     return _db.transaction(() async {
       final normalizedCategoryKey =
           _categoryKeyForType(transaction.type, categoryKey);
-      final normalizedMerchant =
-          transaction.type == TransactionTypeEntity.transfer ||
-                  transaction.type == TransactionTypeEntity.income
-              ? null
-              : transaction.rawMerchant?.trim();
-      final merchantId =
-          normalizedMerchant == null || normalizedMerchant.isEmpty
-              ? null
-              : await _resolveOrCreateMerchantId(normalizedMerchant);
+      final isIncome = transaction.type == TransactionTypeEntity.income;
+      final normalizedMerchant = transaction.type == TransactionTypeEntity.transfer ||
+              (isIncome && transaction.source != TransactionSourceEntity.unknown)
+          ? null
+          : transaction.rawMerchant?.trim();
+      final merchantId = isIncome ||
+              normalizedMerchant == null || normalizedMerchant.isEmpty
+          ? null
+          : await _resolveOrCreateMerchantId(normalizedMerchant);
       // MALI-029: a bulk caller that already batch-resolved the category id
       // passes it straight through — no per-row `_categoryIdByKey` SELECT. The
       // enforced FK on category_id keeps it fail-closed for a bad id. The fast
@@ -302,7 +302,7 @@ class DriftTransactionRepository implements TransactionRepository {
           ${sqlString(transaction.currency)},
           ${sqlNullableString(accountId)},
           ${sqlNullableString(merchantId)},
-          ${sqlNullableString(normalizedMerchant)},
+          ${sqlNullableString(normalizedMerchant?.isEmpty == true ? null : normalizedMerchant)},
           ${sqlNullableString(categoryId)},
           ${sqlString(transaction.type.name)},
           ${sqlString(transaction.source.name)},
@@ -485,11 +485,10 @@ class DriftTransactionRepository implements TransactionRepository {
         );
       }
       final normalizedCategoryId = categoryId ?? await _categoryIdForType(type);
-      final trimmedMerchant = type == TransactionTypeEntity.transfer ||
-              type == TransactionTypeEntity.income
-          ? null
-          : rawMerchant?.trim();
-      final merchantId = trimmedMerchant == null || trimmedMerchant.isEmpty
+      final trimmedMerchant =
+          type == TransactionTypeEntity.transfer ? null : rawMerchant?.trim();
+      final merchantId = type == TransactionTypeEntity.income ||
+              trimmedMerchant == null || trimmedMerchant.isEmpty
           ? null
           : await _resolveOrCreateMerchantId(trimmedMerchant);
       final normalizedNote = note?.trim();

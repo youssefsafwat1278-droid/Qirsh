@@ -1,3 +1,4 @@
+import '../../core/backend/app_version.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -125,7 +126,9 @@ class AnnouncementsScreen extends ConsumerWidget {
             ),
         ].where((entry) => !inbox.hasDismissed(entry.id));
         final announcements = (announcementsAsync.valueOrNull ?? [])
-            .where((item) => !item.isForceUpdate)
+            .where((item) => !item.isForceUpdate &&
+                (!item.isUpdateAvailable ||
+                    (item.hasUpdateTarget && item.targetsVersion(kAppVersion))))
             .toList();
         final campaigns = campaignsAsync.valueOrNull ?? const [];
         final items = <_MessageItem>[

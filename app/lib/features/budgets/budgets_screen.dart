@@ -501,7 +501,10 @@ String _budgetPeriodDateLabel(BudgetProgressEntry entry, BuildContext context) {
     case BudgetPeriod.weekly:
       return '${s.day}/${s.month} — ${e.day}/${e.month}';
     case BudgetPeriod.monthly:
-      return Formatters.monthYear(s, context);
+      final lastDay = e.subtract(const Duration(microseconds: 1));
+      return s.month == lastDay.month
+          ? Formatters.monthYear(s, context)
+          : '${s.day}/${s.month} — ${lastDay.day}/${lastDay.month}';
     case BudgetPeriod.yearly:
       return '${s.year}';
   }
@@ -1388,10 +1391,13 @@ class _BudgetPeriodDetailsSheet extends StatelessWidget {
             ? context.l10n.bdgPeriodOver
             : context.l10n.bdgPeriodEnded;
 
+    final visibleEnd = entry.budget.period == BudgetPeriod.monthly
+        ? entry.periodEnd.subtract(const Duration(microseconds: 1))
+        : entry.periodEnd;
     return AppSheetScaffold(
       title: title,
       subtitle:
-          '$periodLabel · ${_dateRangeLabel(context, entry.periodStart, entry.periodEnd)}',
+          '$periodLabel · ${_dateRangeLabel(context, entry.periodStart, visibleEnd)}',
       scrollable: true,
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),

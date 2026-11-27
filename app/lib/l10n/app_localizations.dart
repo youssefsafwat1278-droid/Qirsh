@@ -13332,6 +13332,102 @@ abstract class AppL10n {
   /// In ar, this message translates to:
   /// **'المزامنة السحابية متوقفة فلا يُزامَن شيء. التحليل الذكي مفعّل، لذا ما زالت رسائل البنك الملتقطة تُحلَّل (انظر «التحليل الذكي» أدناه).'**
   String get consentStatusOffSmartOnBody;
+
+  /// No description provided for @mtIncomeSourceOptional.
+  ///
+  /// In ar, this message translates to:
+  /// **'المصدر (اختياري)'**
+  String get mtIncomeSourceOptional;
+
+  /// No description provided for @financialMonthTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'بداية الشهر المالي'**
+  String get financialMonthTitle;
+
+  /// No description provided for @financialMonthDescription.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر اليوم الذي يبدأ فيه شهرك المالي. إذا كان الشهر أقصر، تبدأ الفترة في آخر يوم منه.'**
+  String get financialMonthDescription;
+
+  /// No description provided for @financialMonthDay.
+  ///
+  /// In ar, this message translates to:
+  /// **'يوم {day}'**
+  String financialMonthDay(int day);
+
+  /// No description provided for @financialMonthSaveFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تغيير بداية الشهر. حاول مرة أخرى.'**
+  String get financialMonthSaveFailed;
+
+  /// No description provided for @installQirshSr.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة اختصار Qirsh SR'**
+  String get installQirshSr;
+
+  /// No description provided for @qirshTipsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'نصائح قِرش'**
+  String get qirshTipsTitle;
+
+  /// No description provided for @qirshTipsToday.
+  ///
+  /// In ar, this message translates to:
+  /// **'سؤال اليوم'**
+  String get qirshTipsToday;
+
+  /// No description provided for @qirshTipsQuestion.
+  ///
+  /// In ar, this message translates to:
+  /// **'أعمل إيه لو قِرش صنّف عملية غلط؟'**
+  String get qirshTipsQuestion;
+
+  /// No description provided for @qirshTipsSampleMerchant.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقهى النخيل'**
+  String get qirshTipsSampleMerchant;
+
+  /// No description provided for @qirshTipsOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'من «العمليات»، افتح العملية التي تريد تصحيحها.'**
+  String get qirshTipsOpen;
+
+  /// No description provided for @qirshTipsChange.
+  ///
+  /// In ar, this message translates to:
+  /// **'في تفاصيل العملية، اضغط «تغيير التصنيف».'**
+  String get qirshTipsChange;
+
+  /// No description provided for @qirshTipsScope.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر التصنيف الصحيح. «هذه العملية» تعدّل العملية وحدها. «هذا المتجر» يحفظ التصنيف لعملياتك القادمة من المتجر نفسه.'**
+  String get qirshTipsScope;
+
+  /// No description provided for @qirshTipsPast.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو عايز تطبّق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».'**
+  String get qirshTipsPast;
+
+  /// No description provided for @qirshTipsOn.
+  ///
+  /// In ar, this message translates to:
+  /// **'مفعّل'**
+  String get qirshTipsOn;
+
+  /// No description provided for @qirshTipsRule.
+  ///
+  /// In ar, this message translates to:
+  /// **'هتلاقي اختيارك تحت «المزيد» ← «القواعد المحفوظة».'**
+  String get qirshTipsRule;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

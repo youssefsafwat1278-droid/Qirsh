@@ -981,7 +981,9 @@ class _DateRangeChips extends ConsumerWidget {
     TransactionsDateRange current,
   ) async {
     var from = current.from;
-    var to = current.to;
+    var to = current.preset == TransactionsDatePreset.previousMonth
+        ? current.to.subtract(const Duration(microseconds: 1))
+        : current.to;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

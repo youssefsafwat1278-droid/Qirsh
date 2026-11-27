@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/app_providers.dart';
 import '../../../data/reporting/report_snapshot_builder.dart';
+import '../../../domain/reporting/metrics/report_period_resolver.dart';
 import '../../../domain/reporting/report_request.dart';
 import '../pdf/report_fonts.dart';
 import '../services/report_file_service.dart';
@@ -20,6 +21,9 @@ final reportSnapshotBuilderProvider = Provider<ReportSnapshotBuilder>((ref) {
     budgets: ref.watch(budgetProgressUseCaseProvider),
     bills: ref.watch(billRepositoryProvider),
     goals: ref.watch(goalRepositoryProvider),
+    resolver: ReportPeriodResolver(
+      monthStartDay: ref.watch(financialMonthStartDayValueProvider),
+    ),
   );
 });
 

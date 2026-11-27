@@ -37,8 +37,8 @@ function normalizePayload(payload: AnnouncementPayload) {
     action_url: payload.action_url || null,
     valid_from: payload.valid_from,
     valid_until: payload.valid_until || null,
-    min_app_version: payload.min_app_version || null,
-    max_app_version: payload.max_app_version || null,
+    min_app_version: payload.min_app_version?.trim() || null,
+    max_app_version: payload.max_app_version?.trim() || null,
     is_dismissible: payload.is_dismissible,
     priority: payload.priority,
     is_active: payload.is_active,
@@ -109,7 +109,7 @@ export async function PATCH(req: NextRequest) {
   // guard, so resurrecting an expired force-update read as an ordinary edit.
   const { data: stored, error: storedError } = await supabase
     .from("announcements")
-    .select("severity, is_active, valid_from, valid_until, target_countries, action_url")
+    .select("severity, is_active, valid_from, valid_until, target_countries, action_url, max_app_version")
     .eq("id", body.id)
     .maybeSingle();
 

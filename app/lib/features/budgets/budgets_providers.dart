@@ -9,6 +9,7 @@ import '../../domain/entities/goal_entity.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../../domain/finance/account_scope.dart';
 import '../../domain/finance/budget_period.dart';
+import '../../domain/finance/financial_period.dart';
 import '../../domain/finance/money.dart';
 import '../../domain/repositories/transaction_repository.dart';
 import '../../domain/reporting/date_range.dart';
@@ -60,9 +61,9 @@ final budgetsViewProvider = FutureProvider<BudgetsView>((ref) async {
   final budgetRepo = ref.watch(budgetRepositoryProvider);
   final txRepo = ref.watch(transactionRepositoryProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
+  final range = watchEffectiveTransactionsRange(ref);
+  final monthStartDay = ref.watch(financialMonthStartDayValueProvider);
   final catalog = await ref.watch(categoryCatalogProvider.future);
-  final range =
-      effectiveTransactionsRange(ref.watch(transactionsDateRangeProvider));
   final selectedAccountId = ref.watch(activeAccountIdProvider);
   final selectedAccount = selectedAccountId == null
       ? null
@@ -118,7 +119,7 @@ final budgetsViewProvider = FutureProvider<BudgetsView>((ref) async {
     final now = DateTime.now();
     final entries = <BudgetProgressEntry>[];
     for (final budget in source) {
-      final period = _currentPeriodFor(budget, now);
+      final period = resolveBudgetPeriod(budget, now, monthStartDay: monthStartDay);
       entries.add(await buildEntry(
         budget,
         from: period.from,
@@ -163,6 +164,7 @@ final budgetsViewProvider = FutureProvider<BudgetsView>((ref) async {
       from: historyFrom,
       to: historyTo,
       now: now,
+      monthStartDay: monthStartDay,
     )) {
       plannedPeriods.add((budget: budget, period: period));
       if (loadFrom == null || period.start.isBefore(loadFrom)) {
@@ -315,6 +317,7 @@ List<_BudgetPeriodWindow> _budgetPeriodsInRange(
   required DateTime from,
   required DateTime to,
   required DateTime now,
+  required int monthStartDay,
 }) {
   if (to.isBefore(from)) return const [];
   final anchor = _dateOnly(budget.startDate);
@@ -322,7 +325,7 @@ List<_BudgetPeriodWindow> _budgetPeriodsInRange(
   return switch (budget.period) {
     BudgetPeriod.daily => _dailyPeriods(anchor, from, to, now),
     BudgetPeriod.weekly => _weeklyPeriods(anchor, from, to, now),
-    BudgetPeriod.monthly => _monthlyPeriods(anchor, from, to, now),
+    BudgetPeriod.monthly => _monthlyPeriods(from, to, now, monthStartDay),
     BudgetPeriod.yearly => _yearlyPeriods(from, to, now),
   };
 }
@@ -373,22 +376,20 @@ List<_BudgetPeriodWindow> _weeklyPeriods(
 }
 
 List<_BudgetPeriodWindow> _monthlyPeriods(
-  DateTime anchor,
   DateTime from,
   DateTime to,
   DateTime now,
+  int monthStartDay,
 ) {
-  // Always use calendar months (1st → last day), ignoring anchor.day.
-  var current = DateTime(from.year, from.month, 1);
+  var period = FinancialPeriod.month(from, startDay: monthStartDay);
   final periods = <_BudgetPeriodWindow>[];
-  while (!current.isAfter(to)) {
-    final start = current;
-    final rawEnd = DateTime(current.year, current.month + 1, 1)
-        .subtract(const Duration(milliseconds: 1));
-    if (!rawEnd.isBefore(from)) {
-      periods.add(_periodWindow(start, rawEnd, now));
-    }
-    current = DateTime(current.year, current.month + 1, 1);
+  while (period.from.isBefore(to)) {
+    periods.add(_BudgetPeriodWindow(
+      start: period.from,
+      end: period.to,
+      isCurrent: !now.isBefore(period.from) && now.isBefore(period.to),
+    ));
+    period = FinancialPeriod.month(period.to, startDay: monthStartDay);
   }
   return periods;
 }
@@ -428,19 +429,6 @@ DateTime _dateOnly(DateTime value) =>
 
 DateTime _endOfDay(DateTime value) =>
     DateTime(value.year, value.month, value.day, 23, 59, 59, 999);
-
-/// Returns the start/end of the budget's CURRENT active period.
-/// Monthly → 1st of month → last day of month (calendar month).
-/// Yearly  → Jan 1 → Dec 31 (calendar year).
-/// Weekly  → rolling window from startDate anchor.
-/// Daily   → today only.
-// MALI-049n/028: the budget's CURRENT period via the ONE canonical resolver —
-// genuine half-open `[from, to)`, Saturday-anchored week, no epsilon end.
-({DateTime from, DateTime to}) _currentPeriodFor(
-    BudgetEntity budget, DateTime now) {
-  final range = resolveBudgetPeriod(budget, now);
-  return (from: range.from, to: range.to);
-}
 
 final budgetsPageTabProvider = StateProvider<int>((ref) => 0);
 

@@ -19,6 +19,7 @@ class BudgetProgressUseCase {
     RecordEngagementUseCase? recordEngagementUseCase,
     FetchBudgetBatchSpent? fetchBatchSpent,
     this.onMonthUnderBudget,
+    this.monthStartDay = 1,
   })  : _budgetRepository = budgetRepository,
         _transactionRepository = transactionRepository,
         _recordEngagementUseCase = recordEngagementUseCase,
@@ -29,6 +30,7 @@ class BudgetProgressUseCase {
   final RecordEngagementUseCase? _recordEngagementUseCase;
   final FetchBudgetBatchSpent? _fetchBatchSpent;
   final Future<void> Function(DateTime completedAt)? onMonthUnderBudget;
+  final int monthStartDay;
   Future<BudgetProgressSnapshot>? _inFlight;
 
   Future<BudgetProgressSnapshot> call({DateTime? now}) async {
@@ -60,7 +62,12 @@ class BudgetProgressUseCase {
     final batchSpent = await _fetchCurrentBatchSpent(budgets, currentPeriods);
 
     for (final budget in budgets) {
-      final normalizedBudget = await _rollBudgetIfNeeded(budget, current);
+      // A custom monthly window is a local preference, so it must not rewrite
+      // the budget's shared start date when another device uses a different day.
+      final normalizedBudget =
+          budget.period == BudgetPeriod.monthly && monthStartDay != 1
+              ? budget
+              : await _rollBudgetIfNeeded(budget, current);
       final period = currentPeriods[normalizedBudget.period]!;
       final spent = batchSpent?[normalizedBudget.id] ??
           await _spentForBudget(normalizedBudget, period);
@@ -165,12 +172,12 @@ class BudgetProgressUseCase {
   // `[from, to)`, Saturday-anchored week, no epsilon end). The current period
   // contains `now`; a rolled-over period contains its own `start`.
   (DateTime, DateTime) _currentPeriodFor(BudgetPeriod period, DateTime now) {
-    final range = budgetPeriodContaining(period, now);
+    final range = budgetPeriodContaining(period, now, monthStartDay: monthStartDay);
     return (range.from, range.to);
   }
 
   (DateTime, DateTime) _periodForStart(BudgetPeriod period, DateTime start) {
-    final range = budgetPeriodContaining(period, start);
+    final range = budgetPeriodContaining(period, start, monthStartDay: monthStartDay);
     return (range.from, range.to);
   }
 

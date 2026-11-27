@@ -14,6 +14,7 @@ import '../../domain/finance/account_scope.dart';
 import '../../domain/finance/daily_allowance.dart';
 import '../../domain/finance/period_comparison.dart';
 import '../../domain/finance/budget_period.dart';
+import '../../domain/finance/financial_period.dart';
 import '../../domain/finance/money.dart';
 import '../../domain/repositories/transaction_repository.dart';
 import '../common/category_catalog.dart';
@@ -314,9 +315,9 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
   final gamificationRepo = ref.watch(gamificationRepositoryProvider);
   final userSettingsRepo = ref.watch(userSettingsRepositoryProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
+  final range = watchEffectiveTransactionsRange(ref);
+  final monthStartDay = ref.watch(financialMonthStartDayValueProvider);
   final catalog = await ref.watch(categoryCatalogProvider.future);
-  final range =
-      effectiveTransactionsRange(ref.watch(transactionsDateRangeProvider));
   // These reads are independent. Starting them together keeps a dashboard
   // refresh to one network round-trip instead of three when Supabase-primary
   // repositories are active.
@@ -378,19 +379,21 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
   );
 
   // سارف/دخل الشهر ثابتان على الشهر الحالي بغض النظر عن الفلتر المختار.
-  final calendarMonthStart = DateTime(now.year, now.month, 1);
+  final month = FinancialPeriod.month(now, startDay: monthStartDay);
+  final monthDays = FinancialPeriod.calendarDaysBetween(month.from, month.to);
+  final elapsedMonthDays = FinancialPeriod.calendarDaysBetween(month.from, now) + 1;
   // MALI-063n: every total comes from the canonical Drift aggregates (the
   // dormant Supabase summary path is retired). Independent reads start together
   // so a refresh reflects a newly-saved transaction as soon as the slowest read
   // completes.
   final balanceFuture = txRepo.latestBalanceAfter(accountId: accountId);
   final thisMonthExpensesFuture = txRepo.expenseTotalBetween(
-      from: calendarMonthStart,
+      from: month.from,
       to: now,
       currency: displayCurrency,
       accountId: accountId);
   final thisMonthIncomeFuture = txRepo.incomeTotalBetween(
-      from: calendarMonthStart,
+      from: month.from,
       to: now,
       currency: displayCurrency,
       accountId: accountId);
@@ -513,7 +516,7 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
   );
   final recentFuture = txRepo.getRecent(limit: 50, accountId: accountId);
   final monthDailyFuture = txRepo.dailyExpenseTotals(
-    from: DateTime(now.year, now.month),
+    from: month.from,
     to: now,
     currency: displayCurrency,
     accountId: accountId,
@@ -605,7 +608,7 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
     // budget stays monthly when the filter is "last 90 days", a weekly budget
     // uses the canonical Saturday-start week, and the ring matches budget
     // detail / the repository aggregate for the same scope.
-    final period = resolveBudgetPeriod(budget, now);
+    final period = resolveBudgetPeriod(budget, now, monthStartDay: monthStartDay);
     final bSpent = await budgetSpent(
       txRepo,
       budget,
@@ -698,9 +701,8 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
     subscriptions.map((item) => item.estimatedAmountMoney),
     displayCurrency,
   );
-  final projectedMonthSpend = daysInRange == 0
-      ? thisMonthExpenses.toDouble()
-      : (thisMonthExpenses.toDouble() / daysInRange) * 30;
+  final projectedMonthSpend =
+      thisMonthExpenses.toDouble() / elapsedMonthDays * monthDays;
 
   final activeGoal = goals
       .where((g) =>
@@ -743,8 +745,9 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
       monthlyLimit: monthlyBudgetLimit,
       spentThisMonth: thisMonthExpenses,
       now: now,
+      monthEnd: month.to,
     ),
-    monthElapsedRatio: now.day / DateTime(now.year, now.month + 1, 0).day,
+    monthElapsedRatio: elapsedMonthDays / monthDays,
     categoryCount: breakdown.length,
     topMerchants: topMerchants,
     recent: recent,

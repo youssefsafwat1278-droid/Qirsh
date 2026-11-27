@@ -8032,4 +8032,61 @@ class AppL10nEn extends AppL10n {
   @override
   String get consentStatusOffSmartOnBody =>
       'Cloud Sync is off, so nothing is synced. Smart Analysis is on, so captured bank messages are still analysed (see Smart Analysis below).';
+
+  @override
+  String get mtIncomeSourceOptional => 'Source (optional)';
+
+  @override
+  String get financialMonthTitle => 'Financial month start';
+
+  @override
+  String get financialMonthDescription =>
+      'Choose the day your financial month starts. In shorter months, it starts on the last day.';
+
+  @override
+  String financialMonthDay(int day) {
+    return 'Day $day';
+  }
+
+  @override
+  String get financialMonthSaveFailed =>
+      'Couldn’t change the month start. Try again.';
+
+  @override
+  String get installQirshSr => 'Add Qirsh SR shortcut';
+
+  @override
+  String get qirshTipsTitle => 'Qirsh tips';
+
+  @override
+  String get qirshTipsToday => 'Question of the day';
+
+  @override
+  String get qirshTipsQuestion =>
+      'What if Qirsh categorizes a transaction incorrectly?';
+
+  @override
+  String get qirshTipsSampleMerchant => 'Palm Café';
+
+  @override
+  String get qirshTipsOpen =>
+      'In Transactions, open the transaction you want to correct.';
+
+  @override
+  String get qirshTipsChange =>
+      'In the transaction details, tap Change category.';
+
+  @override
+  String get qirshTipsScope =>
+      'Pick the right category. This transaction changes this entry. This merchant remembers your category for future transactions from the same merchant.';
+
+  @override
+  String get qirshTipsPast =>
+      'To include eligible past transactions, turn on Also update past transactions, then tap Save.';
+
+  @override
+  String get qirshTipsOn => 'On';
+
+  @override
+  String get qirshTipsRule => 'Find your choice under More → Learned rules.';
 }

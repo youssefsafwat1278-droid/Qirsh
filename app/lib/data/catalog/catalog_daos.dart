@@ -1708,6 +1708,10 @@ class RemoteAnnouncement {
   /// A dismissible "a newer version is in the App Store" banner. Never blocks.
   bool get isUpdateAvailable => severity == 'update_available';
 
+  bool get hasUpdateTarget =>
+      RegExp(r'^\d+\.\d+\.\d+$').hasMatch(maxAppVersion?.trim() ?? '') &&
+      (actionUrl?.trim().isNotEmpty ?? false);
+
   /// Server notes for the What's new page; never shown as a banner.
   bool get isReleaseNotes => severity == 'release_notes';
 

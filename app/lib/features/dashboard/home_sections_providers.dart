@@ -182,6 +182,7 @@ class MonthlyCategoryGroup {
 final monthlyExpenseGroupsProvider =
     FutureProvider<List<MonthlyCategoryGroup>>((ref) async {
   ref.watch(dbRevisionProvider);
+  final monthStartDay = ref.watch(financialMonthStartDayValueProvider);
   final txRepo = ref.watch(transactionRepositoryProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
   final selectedAccountId = ref.watch(activeAccountIdProvider);
@@ -196,7 +197,7 @@ final monthlyExpenseGroupsProvider =
 
   // Canonical half-open month [startOfMonth, startOfNextMonth) — one definition
   // shared across the app (MALI-028/062n), Saturday-week irrelevant here.
-  final period = FinancialPeriod.month(DateTime.now());
+  final period = FinancialPeriod.month(DateTime.now(), startDay: monthStartDay);
 
   final breakdown = await txRepo.categoryBreakdown(
     from: period.from,

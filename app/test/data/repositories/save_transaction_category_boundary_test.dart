@@ -11,6 +11,7 @@ import 'package:drift/drift.dart' show Variable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_companion/data/db/app_database.dart';
 import 'package:money_companion/data/repositories/drift_transaction_repository.dart';
+import 'package:money_companion/data/repositories/drift_user_settings_repository.dart';
 import 'package:money_companion/domain/entities/transaction_entity.dart';
 import 'package:money_companion/domain/finance/money.dart';
 
@@ -57,6 +58,73 @@ Future<String?> _txnCategory(AppDatabase db, String id) async {
 }
 
 void main() {
+  test('an income source survives creation and editing without a merchant identity',
+      () async {
+    final counting = await openCountingDb();
+    addTearDown(counting.close);
+    final repo = DriftTransactionRepository(counting.db);
+    final income = await repo.saveTransaction(
+      transaction: _txn('named-income', type: TransactionTypeEntity.income)
+          .copyWith(source: TransactionSourceEntity.unknown, rawMerchant: ' إيداع '),
+      categoryKey: 'income',
+    );
+    expect(income.rawMerchant, 'إيداع');
+    expect(income.merchantId, isNull);
+
+    await repo.updateTransaction(
+      transactionId: income.id,
+      amount: income.amountMoney,
+      currency: income.currency,
+      type: income.type,
+      occurredAt: income.occurredAt,
+      rawMerchant: ' وديعة ',
+      categoryId: income.categoryId,
+      note: null,
+    );
+    final saved = (await repo.getById(income.id))!;
+    expect(saved.rawMerchant, 'وديعة');
+    expect(saved.type, TransactionTypeEntity.income);
+    expect(saved.categoryId, income.categoryId);
+    expect(saved.amountMoney, income.amountMoney);
+    expect(saved.merchantId, isNull);
+  });
+
+  test('financial month defaults to day 1 and saves only a valid day', () async {
+    final counting = await openCountingDb();
+    addTearDown(counting.close);
+    final repo = DriftUserSettingsRepository(counting.db);
+    expect(await repo.loadFinancialMonthStartDay(), 1);
+    await repo.saveFinancialMonthStartDay(25, isCurrent: () => true);
+    expect(await repo.loadFinancialMonthStartDay(), 25);
+    await expectLater(
+      repo.saveFinancialMonthStartDay(32, isCurrent: () => true),
+      throwsRangeError,
+    );
+    expect(await repo.loadFinancialMonthStartDay(), 25);
+  });
+
+  test('a v1 settings row acquires the default and keeps the chosen day',
+      () async {
+    final counting = await openCountingDb();
+    addTearDown(counting.close);
+    final db = counting.db;
+    final repo = DriftUserSettingsRepository(db);
+    await db.customStatement(
+      'ALTER TABLE user_settings DROP COLUMN financial_month_start_day;',
+    );
+    final before = await db.customSelect('SELECT * FROM user_settings;').getSingle();
+    expect(await repo.loadFinancialMonthStartDay(), 1);
+
+    await db.debugReinitialize();
+    final after = await db.customSelect('SELECT * FROM user_settings;').getSingle();
+    expect(Map.of(after.data)..remove('financial_month_start_day'), before.data);
+    expect(await repo.loadFinancialMonthStartDay(), 1);
+
+    await repo.saveFinancialMonthStartDay(25, isCurrent: () => true);
+    await db.debugReinitialize();
+    expect(await repo.loadFinancialMonthStartDay(), 25);
+  });
+
   test('resolved id is used directly and stored', () async {
     final counting = await openCountingDb();
     try {

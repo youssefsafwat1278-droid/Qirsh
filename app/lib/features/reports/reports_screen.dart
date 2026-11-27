@@ -119,10 +119,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(reportsProvider);
-    final scope = (
-      ref.watch(transactionsDateRangeProvider),
-      ref.watch(activeAccountIdProvider),
-    );
+    final selectedRange = ref.watch(transactionsDateRangeProvider);
+    final monthStartDay = ref.watch(financialMonthStartDayValueProvider);
+    final scope = (selectedRange, monthStartDay, ref.watch(activeAccountIdProvider));
     if (async.hasValue && !async.isLoading) _freshFor = scope;
     final settling = async.isLoading && _freshFor != scope;
     final privacyMode = ref.watch(userSettingsProvider).dataOrWhen(
@@ -149,7 +148,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           data: (bundle) {
             final section = bundle.monthly;
             final range = effectiveTransactionsRange(
-              ref.watch(transactionsDateRangeProvider),
+              selectedRange,
+              monthStartDay: monthStartDay,
             );
             final preset = range.preset;
             final periodLabel = range

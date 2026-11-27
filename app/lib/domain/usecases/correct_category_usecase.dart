@@ -189,10 +189,12 @@ class CorrectCategoryUseCase {
         before.categoryId != updated.categoryId ||
         before.categoryProvenance != updated.categoryProvenance ||
         before.status != updated.status;
+    final remembersMerchant =
+        scope == CategoryCorrectionScope.allMerchantTransactions &&
+            updated.type != TransactionTypeEntity.income &&
+            updated.rawMerchant != null;
     var ruleChanged = false;
-
-    if (scope == CategoryCorrectionScope.allMerchantTransactions &&
-        updated.rawMerchant != null) {
+    if (remembersMerchant) {
       ruleChanged = await _merchantCategoryRepository
               .userConfirmedCategoryFor(updated.rawMerchant!) !=
           categoryKey;
@@ -232,9 +234,7 @@ class CorrectCategoryUseCase {
     // The target id comes from the key exactly as in [previewPastUpdate], so
     // what is applied is what was shown.
     final targetCategoryId =
-        scope == CategoryCorrectionScope.allMerchantTransactions &&
-                alsoUpdatePast &&
-                updated.rawMerchant != null
+        remembersMerchant && alsoUpdatePast
             ? await _transactionRepository.categoryIdForKey(categoryKey)
             : null;
     if (targetCategoryId != null) {
@@ -281,7 +281,9 @@ class CorrectCategoryUseCase {
     PastUpdateOverrides overrides = const PastUpdateOverrides(),
   }) async {
     final merchant = transaction.rawMerchant;
-    if (merchant == null) return PastCategoryUpdatePlan.empty;
+    if (merchant == null || transaction.type == TransactionTypeEntity.income) {
+      return PastCategoryUpdatePlan.empty;
+    }
     final categoryId =
         await _transactionRepository.categoryIdForKey(categoryKey);
     if (categoryId == null) return PastCategoryUpdatePlan.empty;

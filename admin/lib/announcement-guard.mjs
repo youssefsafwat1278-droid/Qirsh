@@ -104,6 +104,17 @@ export function validateAnnouncementPublish(payload, options = {}) {
   // stored row overlaid with the payload.
   const effective = stored ? { ...stored, ...payload } : payload;
 
+  if (effective?.severity === "update_available" && effective.is_active) {
+    const max = effective.max_app_version;
+    if (typeof max !== "string" || !/^\d+\.\d+\.\d+$/.test(max.trim())) {
+      return { ok: false, error: "update_available_max_version_required" };
+    }
+    const url = effective.action_url;
+    if (typeof url !== "string" || url.trim() === "") {
+      return { ok: false, error: "update_available_action_url_required" };
+    }
+  }
+
   const wasBlocking = stored ? blocksClients(stored, now) : false;
   const willBlock = blocksClients(effective, now);
 

@@ -68,6 +68,29 @@ class DriftUserSettingsRepository
     return userSettingsFromRow(row);
   }
 
+  Future<int> loadFinancialMonthStartDay() async {
+    final row = await _db
+        .customSelect('SELECT * FROM user_settings LIMIT 1;')
+        .getSingleOrNull();
+    return row?.data['financial_month_start_day'] as int? ?? 1;
+  }
+
+  Future<void> saveFinancialMonthStartDay(
+    int day, {
+    required bool Function() isCurrent,
+  }) async {
+    RangeError.checkValueInInterval(day, 1, 31, 'day');
+    await _db.transaction(() async {
+      if (!isCurrent()) throw const StaleAdmissionException();
+      final affected = await _db.customUpdate(
+        'UPDATE user_settings SET financial_month_start_day = ?;',
+        variables: [Variable.withInt(day)],
+      );
+      if (!isCurrent()) throw const StaleAdmissionException();
+      if (affected != 1) throw StateError('Expected one user settings row');
+    });
+  }
+
   @override
   Future<UserSettingsEntity> saveSettings(UserSettingsEntity settings) =>
       _db.transaction(() => _saveWithinTransaction(settings));

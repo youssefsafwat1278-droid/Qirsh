@@ -342,6 +342,14 @@ final financialRevisionProvider = StreamProvider<int>((ref) {
   ).stream;
 });
 
+final financialMonthStartDayProvider = FutureProvider<int>((ref) {
+  return DriftUserSettingsRepository(ref.watch(appDatabaseProvider))
+      .loadFinancialMonthStartDay();
+});
+
+final financialMonthStartDayValueProvider = Provider<int>((ref) =>
+    ref.watch(financialMonthStartDayProvider).valueOrNull ?? 1);
+
 final metricsClientProvider = writerProvider<MetricsClient>((ref) {
   return MetricsClient();
 });
@@ -2171,6 +2179,7 @@ final budgetProgressUseCaseProvider =
     transactionRepository: ref.watch(transactionRepositoryProvider),
     recordEngagementUseCase: ref.watch(recordEngagementUseCaseProvider),
     onMonthUnderBudget: (at) => recordMonthUnderBudget(db, at),
+    monthStartDay: ref.watch(financialMonthStartDayValueProvider),
   );
 });
 

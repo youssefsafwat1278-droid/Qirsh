@@ -13,6 +13,8 @@ import '../capture/services/native_capture_bridge.dart';
 
 const qirshShortcutInstallUrl =
     'https://www.icloud.com/shortcuts/55c2b08ad6a94b11b34e328fadf22a20';
+const qirshSrShortcutInstallUrl =
+    'https://www.icloud.com/shortcuts/899ee9ab297d41adb7f443054e8a9c85';
 const qirshShortcutProbe = 'QIRSH_SETUP_CHECK_V1';
 
 Uri qirshShortcutTestUrl({String name = qirshTemplateShortcutName}) =>
@@ -21,6 +23,32 @@ Uri qirshShortcutTestUrl({String name = qirshTemplateShortcutName}) =>
       'input': 'text',
       'text': qirshShortcutProbe
     });
+
+/// An additional shared shortcut, independent of bank keyword automations.
+class QirshSrShortcutTile extends StatelessWidget {
+  const QirshSrShortcutTile({super.key, this.openUrl});
+
+  final Future<bool> Function(Uri)? openUrl;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        key: const ValueKey('install-qirsh-sr'),
+        icon: const Icon(Icons.bolt_outlined),
+        label: Text(context.l10n.installQirshSr),
+        onPressed: () async {
+          var opened = false;
+          try {
+            final uri = Uri.parse(qirshSrShortcutInstallUrl);
+            opened = await (openUrl ?? launchShortcutSetupUrl)(uri);
+          } catch (_) {
+            // The same localized failure is used if the system rejects the URL.
+          }
+          if (!opened && context.mounted) {
+            AppToast.showError(context, context.l10n.shortcutOpenFailed);
+          }
+        },
+      );
+}
 
 class ShortcutSetupActions extends StatefulWidget {
   const ShortcutSetupActions(

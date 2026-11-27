@@ -4046,5 +4046,28 @@
   "smartOnlySwitchOff": "Off: nothing is sent for analysis. Captured messages wait in the analysis log, and you can record them yourself.",
   "outcomeAwaitingSmartOnBody": "It arrived before Smart Analysis was on — tap «Retry smart analysis» in the Smart review inbox",
   "outcomeAwaitingSmartOffBody": "Turn on Smart Analysis to record it automatically",
-  "consentStatusOffSmartOnBody": "Cloud Sync is off, so nothing is synced. Smart Analysis is on, so captured bank messages are still analysed (see Smart Analysis below)."
+  "consentStatusOffSmartOnBody": "Cloud Sync is off, so nothing is synced. Smart Analysis is on, so captured bank messages are still analysed (see Smart Analysis below).",
+  "mtIncomeSourceOptional": "Source (optional)",
+  "financialMonthTitle": "Financial month start",
+  "financialMonthDescription": "Choose the day your financial month starts. In shorter months, it starts on the last day.",
+  "financialMonthDay": "Day {day}",
+  "financialMonthSaveFailed": "Couldn’t change the month start. Try again.",
+  "installQirshSr": "Add Qirsh SR shortcut",
+  "qirshTipsTitle": "Qirsh tips",
+  "qirshTipsToday": "Question of the day",
+  "qirshTipsQuestion": "What if Qirsh categorizes a transaction incorrectly?",
+  "qirshTipsSampleMerchant": "Palm Café",
+  "qirshTipsOpen": "In Transactions, open the transaction you want to correct.",
+  "qirshTipsChange": "In the transaction details, tap Change category.",
+  "qirshTipsScope": "Pick the right category. This transaction changes this entry. This merchant remembers your category for future transactions from the same merchant.",
+  "qirshTipsPast": "To include eligible past transactions, turn on Also update past transactions, then tap Save.",
+  "qirshTipsOn": "On",
+  "qirshTipsRule": "Find your choice under More → Learned rules.",
+  "@financialMonthDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  }
 }

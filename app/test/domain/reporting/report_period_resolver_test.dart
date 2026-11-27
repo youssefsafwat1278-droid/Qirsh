@@ -4,6 +4,15 @@ import 'package:money_companion/domain/reporting/metrics/report_period_resolver.
 import 'package:money_companion/domain/reporting/report_request.dart';
 
 void main() {
+  test('monthly export uses the selected day and its actual previous period', () {
+    final resolved = const ReportPeriodResolver(monthStartDay: 31)
+        .resolve(const MonthlyPeriod(), now: DateTime(2026, 3, 3));
+    expect(resolved.range.from, DateTime(2026, 2, 28));
+    expect(resolved.range.to, DateTime(2026, 3, 31));
+    expect(resolved.previousRange.from, DateTime(2026, 1, 31));
+    expect(resolved.previousRange.to, resolved.range.from);
+  });
+
   const resolver = ReportPeriodResolver();
 
   group('MonthlyPeriod', () {

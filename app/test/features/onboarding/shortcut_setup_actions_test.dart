@@ -16,6 +16,25 @@ class _MemoryStore implements ShortcutSetupStore {
 }
 
 void main() {
+  testWidgets('Qirsh SR opens its own iCloud shortcut', (tester) async {
+    Uri? opened;
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      supportedLocales: AppL10n.supportedLocales,
+      localizationsDelegates: AppL10n.localizationsDelegates,
+      home: Scaffold(
+        body: QirshSrShortcutTile(openUrl: (uri) async {
+          opened = uri;
+          return true;
+        }),
+      ),
+    ));
+    await tester.tap(find.byKey(const ValueKey('install-qirsh-sr')));
+    await tester.pump();
+    expect(opened.toString(), qirshSrShortcutInstallUrl);
+    expect(opened, isNot(Uri.parse(qirshShortcutInstallUrl)));
+  });
+
   Future<void> goToTest(WidgetTester tester) async {
     while (find.byKey(const Key('shortcut_test')).evaluate().isEmpty) {
       await tester.ensureVisible(find.byKey(const Key('shortcut_next')));

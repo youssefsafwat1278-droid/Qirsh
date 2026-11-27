@@ -4398,5 +4398,28 @@
   "consentStatusOffSmartOnBody": "المزامنة السحابية متوقفة فلا يُزامَن شيء. التحليل الذكي مفعّل، لذا ما زالت رسائل البنك الملتقطة تُحلَّل (انظر «التحليل الذكي» أدناه).",
   "@consentStatusOffSmartOnBody": {
     "description": "Gemini-first phase 3: smart analysis consent, switch or awaiting state."
+  },
+  "mtIncomeSourceOptional": "المصدر (اختياري)",
+  "financialMonthTitle": "بداية الشهر المالي",
+  "financialMonthDescription": "اختر اليوم الذي يبدأ فيه شهرك المالي. إذا كان الشهر أقصر، تبدأ الفترة في آخر يوم منه.",
+  "financialMonthDay": "يوم {day}",
+  "financialMonthSaveFailed": "تعذّر تغيير بداية الشهر. حاول مرة أخرى.",
+  "installQirshSr": "إضافة اختصار Qirsh SR",
+  "qirshTipsTitle": "نصائح قِرش",
+  "qirshTipsToday": "سؤال اليوم",
+  "qirshTipsQuestion": "أعمل إيه لو قِرش صنّف عملية غلط؟",
+  "qirshTipsSampleMerchant": "مقهى النخيل",
+  "qirshTipsOpen": "من «العمليات»، افتح العملية التي تريد تصحيحها.",
+  "qirshTipsChange": "في تفاصيل العملية، اضغط «تغيير التصنيف».",
+  "qirshTipsScope": "اختر التصنيف الصحيح. «هذه العملية» تعدّل العملية وحدها. «هذا المتجر» يحفظ التصنيف لعملياتك القادمة من المتجر نفسه.",
+  "qirshTipsPast": "لو عايز تطبّق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».",
+  "qirshTipsOn": "مفعّل",
+  "qirshTipsRule": "هتلاقي اختيارك تحت «المزيد» ← «القواعد المحفوظة».",
+  "@financialMonthDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
   }
 }

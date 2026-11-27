@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/di/account_access_mode.dart';
 import '../../core/di/app_providers.dart';
+import '../../domain/finance/financial_period.dart';
 import '../../domain/entities/bill_entity.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../../domain/finance/money.dart';
@@ -156,6 +157,7 @@ TransactionsDateRange defaultTransactionsRange() {
 TransactionsDateRange transactionsRangeForPreset(
   TransactionsDatePreset preset, {
   DateTime? now,
+  int monthStartDay = 1,
   TransactionsDateRange? customFallback,
 }) {
   final current = now ?? DateTime.now();
@@ -163,6 +165,7 @@ TransactionsDateRange transactionsRangeForPreset(
   final weekStart = today.subtract(
     Duration(days: (current.weekday - DateTime.saturday) % 7),
   );
+  final month = FinancialPeriod.month(current, startDay: monthStartDay);
   return switch (preset) {
     TransactionsDatePreset.today => TransactionsDateRange(
         preset: preset,
@@ -176,14 +179,16 @@ TransactionsDateRange transactionsRangeForPreset(
       ),
     TransactionsDatePreset.thisMonth => TransactionsDateRange(
         preset: preset,
-        from: DateTime(current.year, current.month),
+        from: month.from,
         to: current,
       ),
     TransactionsDatePreset.previousMonth => TransactionsDateRange(
         preset: preset,
-        from: DateTime(current.year, current.month - 1),
-        to: DateTime(current.year, current.month)
-            .subtract(const Duration(seconds: 1)),
+        from: FinancialPeriod.month(
+          month.from.subtract(const Duration(microseconds: 1)),
+          startDay: monthStartDay,
+        ).from,
+        to: month.from,
       ),
     TransactionsDatePreset.last7Days => TransactionsDateRange(
         preset: preset,
@@ -223,13 +228,21 @@ TransactionsDateRange transactionsRangeForPreset(
 TransactionsDateRange effectiveTransactionsRange(
   TransactionsDateRange range, {
   DateTime? now,
+  int monthStartDay = 1,
 }) {
   if (range.preset == TransactionsDatePreset.custom) return range;
-  return transactionsRangeForPreset(range.preset, now: now);
+  return transactionsRangeForPreset(range.preset,
+      now: now, monthStartDay: monthStartDay);
 }
 
 final transactionsDateRangeProvider =
     StateProvider<TransactionsDateRange>((ref) => defaultTransactionsRange());
+
+TransactionsDateRange watchEffectiveTransactionsRange(Ref ref) =>
+    effectiveTransactionsRange(
+      ref.watch(transactionsDateRangeProvider),
+      monthStartDay: ref.watch(financialMonthStartDayValueProvider),
+    );
 
 final transactionKindFilterProvider =
     StateProvider<TransactionKindFilter>((ref) => TransactionKindFilter.all);
@@ -280,7 +293,7 @@ class TransactionsListNotifier
     // labels + account filter), so an unrelated write (goals, notifications, sync
     // bookkeeping) no longer reloads and re-groups the whole list.
     ref.watch(scopedRevisionProvider(kTransactionsRevisionTables));
-    ref.watch(transactionsDateRangeProvider);
+    final range = watchEffectiveTransactionsRange(ref);
     ref.watch(transactionKindFilterProvider);
     ref.watch(transactionCategoryFilterProvider);
     ref.watch(transactionSearchQueryProvider);
@@ -292,8 +305,7 @@ class TransactionsListNotifier
     _cursor = null;
     _buildGen++;
     _catalog = await ref.read(categoryCatalogProvider.future);
-    _range =
-        effectiveTransactionsRange(ref.read(transactionsDateRangeProvider));
+    _range = range;
     _filter = await _resolveFilter();
     return _loadNextPage();
   }
@@ -449,8 +461,7 @@ final transactionsPeriodTotalProvider =
   // matching the list, so an unrelated OPERATIONAL write (sync cursor,
   // notification log, outbox) no longer recomputes the header total.
   ref.watch(scopedRevisionProvider(kTransactionsRevisionTables));
-  final range =
-      effectiveTransactionsRange(ref.watch(transactionsDateRangeProvider));
+  final range = watchEffectiveTransactionsRange(ref);
   final txRepo = ref.watch(transactionRepositoryProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
   final selectedAccountId = ref.watch(activeAccountIdProvider);
@@ -502,8 +513,7 @@ final billsViewProvider = FutureProvider<BillsView>((ref) async {
   // exclude-operational so a sync/notification write never rebuilds the bills
   // tab.
   ref.watch(financialRevisionProvider);
-  final range =
-      effectiveTransactionsRange(ref.watch(transactionsDateRangeProvider));
+  final range = watchEffectiveTransactionsRange(ref);
   final billRepo = ref.watch(billRepositoryProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
   final selectedAccountId = ref.watch(activeAccountIdProvider);

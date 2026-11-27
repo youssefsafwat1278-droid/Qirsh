@@ -20,13 +20,15 @@ FinancialPeriodKind _kindFor(BudgetPeriod period) => switch (period) {
 /// budget always resolves to the live period regardless of any screen filter.
 /// The upper bound is the start of the next period, never an epsilon-adjusted
 /// last instant (MALI-028 boundary rule).
-DateRange resolveBudgetPeriod(BudgetEntity budget, DateTime now) =>
-    FinancialPeriod.of(_kindFor(budget.period), now);
+DateRange resolveBudgetPeriod(BudgetEntity budget, DateTime now,
+        {int monthStartDay = 1}) =>
+    budgetPeriodContaining(budget.period, now, monthStartDay: monthStartDay);
 
 /// The genuine half-open window for the period containing [start] (used for
 /// rollover / historical windows), Saturday-anchored week, no epsilon end.
-DateRange budgetPeriodContaining(BudgetPeriod period, DateTime start) =>
-    FinancialPeriod.of(_kindFor(period), start);
+DateRange budgetPeriodContaining(BudgetPeriod period, DateTime start,
+        {int monthStartDay = 1}) =>
+    FinancialPeriod.of(_kindFor(period), start, monthStartDay: monthStartDay);
 
 String budgetPeriodLabel(BudgetPeriod period) => switch (period) {
       BudgetPeriod.daily => 'اليوم',

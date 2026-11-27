@@ -373,7 +373,8 @@ test("C-2a-2: a missing RPC fails CLOSED — it must not fall back", () => {
 
 test("update_available and release_notes never need the force-update confirmation", () => {
   for (const severity of ["update_available", "release_notes"]) {
-    const payload = { severity, is_active: true };
+    const payload = { severity, is_active: true, max_app_version: "1.0.0",
+      action_url: "https://apps.apple.com/app/id6785476254" };
     assert.equal(armsForceUpdate(payload), false, severity);
     assert.equal(blocksClients(payload), false, severity);
     assert.deepEqual(validateAnnouncementPublish(payload), { ok: true }, severity);
@@ -388,6 +389,22 @@ test("the form offers both new types with version targeting and a store link", (
   assert.match(page, /VERSION_TARGETED = \["force_update", "update_available", "release_notes"\]/,
     "update_available must be targetable with max_app_version");
   assert.match(page, /VERSION_TARGETED\.includes\(form\.severity\)/);
-  assert.match(page, /form\.severity === "update_available" && !form\.action_url\.trim\(\)/,
-    "an update banner without a store link would open the placeholder app id");
+  assert.match(page, /form\.severity === "update_available" && form\.is_active/);
+  assert.match(page, /if \(!form\.action_url\.trim\(\)\)/);
+  assert.match(page, /test\(form\.max_app_version\.trim\(\)\)/);
+});
+
+test("an active optional update needs a ceiling and an App Store action", () => {
+  const notice = { severity: "update_available", is_active: true };
+  assert.equal(validateAnnouncementPublish(notice).error,
+    "update_available_max_version_required");
+  const targeted = { ...notice, max_app_version: "1.0.0" };
+  assert.equal(validateAnnouncementPublish(targeted).error,
+    "update_available_action_url_required");
+  assert.deepEqual(validateAnnouncementPublish({
+    ...targeted, action_url: "https://apps.apple.com/app/id6785476254",
+  }), { ok: true });
+  assert.deepEqual(validateAnnouncementPublish({
+    ...notice, is_active: false,
+  }), { ok: true });
 });

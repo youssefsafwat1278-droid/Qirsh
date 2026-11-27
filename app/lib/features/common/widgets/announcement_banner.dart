@@ -32,7 +32,8 @@ class AnnouncementBanner extends ConsumerWidget {
                 !a.isForceUpdate &&
                 !a.isDismissed &&
                 !a.isReleaseNotes &&
-                (!a.isUpdateAvailable || a.targetsVersion(kAppVersion)))
+                (!a.isUpdateAvailable ||
+                    (a.hasUpdateTarget && a.targetsVersion(kAppVersion))))
             .toList() ??
         [];
 

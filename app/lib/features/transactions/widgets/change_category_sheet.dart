@@ -184,7 +184,8 @@ class _State extends ConsumerState<_ChangeCategorySheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final hasMerchant = widget.transaction.rawMerchant != null;
+    final hasMerchant = widget.transaction.rawMerchant != null &&
+        widget.transaction.type != TransactionTypeEntity.income;
 
     return AppSheetScaffold(
       title: context.l10n.ccTitle,

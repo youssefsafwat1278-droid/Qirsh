@@ -1,3 +1,4 @@
+import '../../finance/financial_period.dart';
 import '../date_range.dart';
 import '../report_request.dart';
 
@@ -29,7 +30,9 @@ class ResolvedReportPeriod {
 /// All boundaries are device-local and half-open `[from, to)`; the snapshot
 /// builder converts to UTC when it queries, as the Drift methods already do.
 class ReportPeriodResolver {
-  const ReportPeriodResolver();
+  const ReportPeriodResolver({this.monthStartDay = 1});
+
+  final int monthStartDay;
 
   ResolvedReportPeriod resolve(ReportPeriod period, {DateTime? now}) {
     final current = now ?? DateTime.now();
@@ -49,10 +52,7 @@ class ReportPeriodResolver {
         );
         return DateRange(weekStart, weekStart.add(const Duration(days: 7)));
       case MonthlyPeriod():
-        return DateRange(
-          DateTime(current.year, current.month),
-          DateTime(current.year, current.month + 1),
-        );
+        return FinancialPeriod.month(current, startDay: monthStartDay);
       case YearlyPeriod():
         return DateRange(
           DateTime(current.year),
@@ -66,10 +66,9 @@ class ReportPeriodResolver {
   DateRange _previousFor(ReportPeriod period, DateRange range) {
     switch (period) {
       case MonthlyPeriod():
-        // DateTime normalises month 0 → December of the previous year.
-        return DateRange(
-          DateTime(range.from.year, range.from.month - 1),
-          range.from,
+        return FinancialPeriod.month(
+          range.from.subtract(const Duration(microseconds: 1)),
+          startDay: monthStartDay,
         );
       case YearlyPeriod():
         return DateRange(DateTime(range.from.year - 1), range.from);

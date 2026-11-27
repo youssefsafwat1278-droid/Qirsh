@@ -8064,4 +8064,59 @@ class AppL10nAr extends AppL10n {
   @override
   String get consentStatusOffSmartOnBody =>
       'المزامنة السحابية متوقفة فلا يُزامَن شيء. التحليل الذكي مفعّل، لذا ما زالت رسائل البنك الملتقطة تُحلَّل (انظر «التحليل الذكي» أدناه).';
+
+  @override
+  String get mtIncomeSourceOptional => 'المصدر (اختياري)';
+
+  @override
+  String get financialMonthTitle => 'بداية الشهر المالي';
+
+  @override
+  String get financialMonthDescription =>
+      'اختر اليوم الذي يبدأ فيه شهرك المالي. إذا كان الشهر أقصر، تبدأ الفترة في آخر يوم منه.';
+
+  @override
+  String financialMonthDay(int day) {
+    return 'يوم $day';
+  }
+
+  @override
+  String get financialMonthSaveFailed =>
+      'تعذّر تغيير بداية الشهر. حاول مرة أخرى.';
+
+  @override
+  String get installQirshSr => 'إضافة اختصار Qirsh SR';
+
+  @override
+  String get qirshTipsTitle => 'نصائح قِرش';
+
+  @override
+  String get qirshTipsToday => 'سؤال اليوم';
+
+  @override
+  String get qirshTipsQuestion => 'أعمل إيه لو قِرش صنّف عملية غلط؟';
+
+  @override
+  String get qirshTipsSampleMerchant => 'مقهى النخيل';
+
+  @override
+  String get qirshTipsOpen => 'من «العمليات»، افتح العملية التي تريد تصحيحها.';
+
+  @override
+  String get qirshTipsChange => 'في تفاصيل العملية، اضغط «تغيير التصنيف».';
+
+  @override
+  String get qirshTipsScope =>
+      'اختر التصنيف الصحيح. «هذه العملية» تعدّل العملية وحدها. «هذا المتجر» يحفظ التصنيف لعملياتك القادمة من المتجر نفسه.';
+
+  @override
+  String get qirshTipsPast =>
+      'لو عايز تطبّق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».';
+
+  @override
+  String get qirshTipsOn => 'مفعّل';
+
+  @override
+  String get qirshTipsRule =>
+      'هتلاقي اختيارك تحت «المزيد» ← «القواعد المحفوظة».';
 }

@@ -10,18 +10,23 @@ import 'package:money_companion/data/catalog/catalog_daos.dart';
 
 final _from = DateTime.utc(2026, 1, 1);
 
-RemoteAnnouncement _force({String? min, String? max}) => RemoteAnnouncement(
+RemoteAnnouncement _force(
+        {String? min,
+        String? max,
+        String severity = 'force_update',
+        String? url}) =>
+    RemoteAnnouncement(
       id: 'force',
       titleAr: 'حدّث التطبيق',
       titleEn: 'Update the app',
       bodyAr: null,
       bodyEn: null,
-      severity: 'force_update',
+      severity: severity,
       minAppVersion: min,
       maxAppVersion: max,
       actionLabelAr: null,
       actionLabelEn: null,
-      actionUrl: null,
+      actionUrl: url,
       validFrom: _from,
       validUntil: null,
       isDismissible: false,
@@ -40,9 +45,22 @@ Future<bool> _blocks(RemoteAnnouncement row) async {
 }
 
 void main() {
-  test('a cached force row whose max is below the running version does not block',
+  test('1.1 announcement targets 1.0 and never blocks the app', () async {
+    final notice = _force(
+      severity: 'update_available',
+      max: '1.0.0',
+      url: 'https://apps.apple.com/app/id6785476254',
+    );
+    expect(notice.hasUpdateTarget, isTrue);
+    expect(notice.targetsVersion('1.0.0'), isTrue);
+    expect(notice.targetsVersion('1.1.0'), isFalse);
+    expect(await _blocks(notice), isFalse);
+    expect(_force(severity: 'update_available').hasUpdateTarget, isFalse);
+  });
+
+  test(
+      'a cached force row whose max is below the running version does not block',
       () async {
-    // Running version is kAppVersion (1.0.0 in tests); the row targets < 1.0.0.
     expect(compareAppVersions(kAppVersion, '0.9.9'), greaterThan(0));
     expect(await _blocks(_force(max: '0.9.9')), isFalse);
   });

@@ -469,6 +469,8 @@ class CapturedMessageProcessor {
     final progress = await BudgetProgressUseCase(
       budgetRepository: budgetRepository,
       transactionRepository: DriftTransactionRepository(db),
+      monthStartDay:
+          await DriftUserSettingsRepository(db).loadFinancialMonthStartDay(),
       onMonthUnderBudget: (at) => recordMonthUnderBudget(db, at),
     )(now: current);
     if (progress.entries.isEmpty) return;

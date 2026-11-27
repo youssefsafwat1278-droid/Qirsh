@@ -96,8 +96,13 @@ export default function AnnouncementsPage() {
   function requestSave() {
     if (!form) return;
     if (!form.title_ar.trim()) return setError("عنوان الإعلان بالعربية مطلوب.");
-    if (form.severity === "update_available" && !form.action_url.trim()) {
-      return setError("رابط المتجر مطلوب لإعلان «تحديث متاح» — هو وجهة زر التحديث.");
+    if (form.severity === "update_available" && form.is_active) {
+      if (!form.action_url.trim()) {
+        return setError("رابط المتجر مطلوب لإعلان «تحديث متاح».");
+      }
+      if (!/^\d+\.\d+\.\d+$/.test(form.max_app_version.trim())) {
+        return setError("اكتب آخر إصدار قديم يستقبل التنبيه، مثل 1.0.0.");
+      }
     }
     if (armsForceUpdate(form)) {
       const range =

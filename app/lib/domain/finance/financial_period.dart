@@ -24,19 +24,36 @@ class FinancialPeriod {
   static DateRange week(DateTime moment) =>
       DateRange(RiyadhTime.startOfWeek(moment), RiyadhTime.endOfWeek(moment));
 
-  static DateRange month(DateTime moment) =>
-      DateRange(RiyadhTime.startOfMonth(moment), RiyadhTime.endOfMonth(moment));
+  /// Clamp the chosen day independently in each short month.
+  static DateRange month(DateTime moment, {int startDay = 1}) {
+    final local = moment.toLocal();
+    DateTime boundary(int month) {
+      final lastDay = DateTime(local.year, month + 1, 0).day;
+      return DateTime(local.year, month, startDay.clamp(1, lastDay));
+    }
+
+    final current = boundary(local.month);
+    return local.isBefore(current)
+        ? DateRange(boundary(local.month - 1), current)
+        : DateRange(current, boundary(local.month + 1));
+  }
+
+  static int calendarDaysBetween(DateTime from, DateTime to) =>
+      DateTime.utc(to.year, to.month, to.day)
+          .difference(DateTime.utc(from.year, from.month, from.day))
+          .inDays;
 
   static DateRange year(DateTime moment) {
     final local = moment.toLocal();
     return DateRange(DateTime(local.year), DateTime(local.year + 1));
   }
 
-  static DateRange of(FinancialPeriodKind kind, DateTime moment) =>
+  static DateRange of(FinancialPeriodKind kind, DateTime moment,
+          {int monthStartDay = 1}) =>
       switch (kind) {
         FinancialPeriodKind.day => day(moment),
         FinancialPeriodKind.week => week(moment),
-        FinancialPeriodKind.month => month(moment),
+        FinancialPeriodKind.month => month(moment, startDay: monthStartDay),
         FinancialPeriodKind.year => year(moment),
       };
 

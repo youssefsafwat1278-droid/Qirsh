@@ -45,6 +45,16 @@ void main() {
       expect(r.to, DateTime(2026, 3, 1)); // exclusive, not Feb 28 23:59:59
     });
 
+    test('monthly uses the selected day for budget consumption', () {
+      final r = resolveBudgetPeriod(
+        budget(BudgetPeriod.monthly),
+        DateTime(2026, 2, 26),
+        monthStartDay: 25,
+      );
+      expect(r.from, DateTime(2026, 2, 25));
+      expect(r.to, DateTime(2026, 3, 25));
+    });
+
     test('yearly → [Jan 1, next Jan 1)', () {
       final r = resolveBudgetPeriod(
           budget(BudgetPeriod.yearly), DateTime(2026, 6, 1));

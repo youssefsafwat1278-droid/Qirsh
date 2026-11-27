@@ -2627,6 +2627,11 @@ class AppDatabase extends GeneratedDatabase {
     await _createRemoteMerchantAliasesTable();
     await _ensureRemoteCouponEconomicsColumns();
     await _ensureMerchantPersonalizationColumn();
+    await _ensureColumn(
+      'user_settings',
+      'financial_month_start_day',
+      'INTEGER NOT NULL DEFAULT 1 CHECK(financial_month_start_day BETWEEN 1 AND 31)',
+    );
 
     // v35 (COUPONS PHASE 3 + 4): click receipts and the savings ledger.
     // Unconditional for the same reason as every table above — a version gate

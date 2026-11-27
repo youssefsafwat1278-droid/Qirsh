@@ -132,6 +132,7 @@ final reportsProvider = FutureProvider<ReportsBundle>((ref) async {
   ref.watch(scopedRevisionProvider(kReportsRevisionTables));
   final txRepo = ref.watch(transactionRepositoryProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
+  final range = watchEffectiveTransactionsRange(ref);
   final catalog = await ref.watch(categoryCatalogProvider.future);
   final selectedAccountId = ref.watch(activeAccountIdProvider);
   final selectedAccount = selectedAccountId == null
@@ -143,8 +144,6 @@ final reportsProvider = FutureProvider<ReportsBundle>((ref) async {
   final String currency =
       activeAccount?.currency ?? (await ref.watch(baseCurrencyProvider.future));
   final now = DateTime.now();
-  final range =
-      effectiveTransactionsRange(ref.watch(transactionsDateRangeProvider));
   final rangeEnd = range.to.isAfter(now) ? now : range.to;
 
   Future<ReportSection> section(
