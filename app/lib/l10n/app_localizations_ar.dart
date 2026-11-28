@@ -8106,8 +8106,7 @@ class AppL10nAr extends AppL10n {
   String get qirshTipsPickCategoryTitle => 'اختيار التصنيف';
 
   @override
-  String get qirshTipsPickCategory =>
-      'اختار التصنيف الصحيح من الاختيارات الموجودة.';
+  String get qirshTipsPickCategory => 'اختر التصنيف الصحيح من القائمة.';
 
   @override
   String get qirshTipsScope =>
@@ -8115,9 +8114,8 @@ class AppL10nAr extends AppL10n {
 
   @override
   String get qirshTipsPast =>
-      'لو عايز تطبّق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».';
+      'لتطبيق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».';
 
   @override
-  String get qirshTipsRule =>
-      'هتلاقي اختيارك تحت «المزيد» ← «القواعد المحفوظة».';
+  String get qirshTipsRule => 'ستجد اختيارك ضمن «المزيد» ← «القواعد المحفوظة».';
 }

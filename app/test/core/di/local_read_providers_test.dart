@@ -23,6 +23,8 @@ const _notWriterBearing = {
   'planningCutoverCoordinatorProvider',
   'planningMutationGuardProvider',
   'startupHasLocalDataProvider',
+  // Reads a local scalar preference, with no writer or network service.
+  'financialMonthStartDayValueProvider',
 };
 
 void main() {

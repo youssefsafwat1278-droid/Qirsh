@@ -13408,7 +13408,7 @@ abstract class AppL10n {
   /// No description provided for @qirshTipsPickCategory.
   ///
   /// In ar, this message translates to:
-  /// **'اختار التصنيف الصحيح من الاختيارات الموجودة.'**
+  /// **'اختر التصنيف الصحيح من القائمة.'**
   String get qirshTipsPickCategory;
 
   /// No description provided for @qirshTipsScope.
@@ -13420,13 +13420,13 @@ abstract class AppL10n {
   /// No description provided for @qirshTipsPast.
   ///
   /// In ar, this message translates to:
-  /// **'لو عايز تطبّق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».'**
+  /// **'لتطبيق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».'**
   String get qirshTipsPast;
 
   /// No description provided for @qirshTipsRule.
   ///
   /// In ar, this message translates to:
-  /// **'هتلاقي اختيارك تحت «المزيد» ← «القواعد المحفوظة».'**
+  /// **'ستجد اختيارك ضمن «المزيد» ← «القواعد المحفوظة».'**
   String get qirshTipsRule;
 }
 
