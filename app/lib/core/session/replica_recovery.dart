@@ -135,6 +135,7 @@ class ReplicaRecovery {
             'ai_consent_at',
             'cloud_processing_enabled',
             'ai_consent_granted',
+            'financial_month_start_day',
           ]) {
             if (target[c] != source[c]) throw const RecoveryIncompleteException(1);
           }
@@ -172,6 +173,7 @@ class ReplicaRecovery {
             'server_revision': null,
             'planning_cutover_state': 1,
             'merchant_personalization_enabled': 0,
+            'financial_month_start_day': 1,
           };
           if (target.keys.any((key) =>
               !const {'id', 'created_at', 'updated_at'}.contains(key) &&
