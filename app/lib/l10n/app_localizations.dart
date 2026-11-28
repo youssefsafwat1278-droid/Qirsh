@@ -13387,12 +13387,6 @@ abstract class AppL10n {
   /// **'أعمل إيه لو قِرش صنّف عملية غلط؟'**
   String get qirshTipsQuestion;
 
-  /// No description provided for @qirshTipsSampleMerchant.
-  ///
-  /// In ar, this message translates to:
-  /// **'مقهى النخيل'**
-  String get qirshTipsSampleMerchant;
-
   /// No description provided for @qirshTipsOpen.
   ///
   /// In ar, this message translates to:
@@ -13405,10 +13399,22 @@ abstract class AppL10n {
   /// **'في تفاصيل العملية، اضغط «تغيير التصنيف».'**
   String get qirshTipsChange;
 
+  /// No description provided for @qirshTipsPickCategoryTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختيار التصنيف'**
+  String get qirshTipsPickCategoryTitle;
+
+  /// No description provided for @qirshTipsPickCategory.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختار التصنيف الصحيح من الاختيارات الموجودة.'**
+  String get qirshTipsPickCategory;
+
   /// No description provided for @qirshTipsScope.
   ///
   /// In ar, this message translates to:
-  /// **'اختر التصنيف الصحيح. «هذه العملية» تعدّل العملية وحدها. «هذا المتجر» يحفظ التصنيف لعملياتك القادمة من المتجر نفسه.'**
+  /// **'«هذه العملية» تعدّل العملية وحدها. «هذا المتجر» يحفظ التصنيف لعملياتك القادمة من المتجر نفسه.'**
   String get qirshTipsScope;
 
   /// No description provided for @qirshTipsPast.
@@ -13416,12 +13422,6 @@ abstract class AppL10n {
   /// In ar, this message translates to:
   /// **'لو عايز تطبّق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».'**
   String get qirshTipsPast;
-
-  /// No description provided for @qirshTipsOn.
-  ///
-  /// In ar, this message translates to:
-  /// **'مفعّل'**
-  String get qirshTipsOn;
 
   /// No description provided for @qirshTipsRule.
   ///

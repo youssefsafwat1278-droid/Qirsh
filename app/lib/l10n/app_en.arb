@@ -4056,12 +4056,12 @@
   "qirshTipsTitle": "Qirsh tips",
   "qirshTipsToday": "Question of the day",
   "qirshTipsQuestion": "What if Qirsh categorizes a transaction incorrectly?",
-  "qirshTipsSampleMerchant": "Palm Café",
   "qirshTipsOpen": "In Transactions, open the transaction you want to correct.",
   "qirshTipsChange": "In the transaction details, tap Change category.",
-  "qirshTipsScope": "Pick the right category. This transaction changes this entry. This merchant remembers your category for future transactions from the same merchant.",
+  "qirshTipsPickCategoryTitle": "Choose a category",
+  "qirshTipsPickCategory": "Pick the correct category from the list.",
+  "qirshTipsScope": "This transaction changes this entry. This merchant remembers your category for future transactions from the same merchant.",
   "qirshTipsPast": "To include eligible past transactions, turn on Also update past transactions, then tap Save.",
-  "qirshTipsOn": "On",
   "qirshTipsRule": "Find your choice under More → Learned rules.",
   "@financialMonthDay": {
     "placeholders": {

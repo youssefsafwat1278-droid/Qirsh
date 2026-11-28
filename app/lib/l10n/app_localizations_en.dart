@@ -8066,9 +8066,6 @@ class AppL10nEn extends AppL10n {
       'What if Qirsh categorizes a transaction incorrectly?';
 
   @override
-  String get qirshTipsSampleMerchant => 'Palm Café';
-
-  @override
   String get qirshTipsOpen =>
       'In Transactions, open the transaction you want to correct.';
 
@@ -8077,15 +8074,19 @@ class AppL10nEn extends AppL10n {
       'In the transaction details, tap Change category.';
 
   @override
+  String get qirshTipsPickCategoryTitle => 'Choose a category';
+
+  @override
+  String get qirshTipsPickCategory =>
+      'Pick the correct category from the list.';
+
+  @override
   String get qirshTipsScope =>
-      'Pick the right category. This transaction changes this entry. This merchant remembers your category for future transactions from the same merchant.';
+      'This transaction changes this entry. This merchant remembers your category for future transactions from the same merchant.';
 
   @override
   String get qirshTipsPast =>
       'To include eligible past transactions, turn on Also update past transactions, then tap Save.';
-
-  @override
-  String get qirshTipsOn => 'On';
 
   @override
   String get qirshTipsRule => 'Find your choice under More → Learned rules.';

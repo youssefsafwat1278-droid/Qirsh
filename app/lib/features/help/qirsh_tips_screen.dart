@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
-import '../../core/utils/app_lucide_icons.dart';
 import '../../core/utils/l10n_ext.dart';
-import '../common/app_transaction_row.dart';
 import '../settings/widgets/settings_v2.dart';
 
 class QirshTipsScreen extends StatelessWidget {
@@ -15,143 +14,181 @@ class QirshTipsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colors;
-    final cafe = l10n.setCategoryIconName('cafes');
-    final merchant = l10n.qirshTipsSampleMerchant;
+    final stepNumber = NumberFormat.decimalPattern(l10n.localeName);
     final steps = [
       (
-        instructions: l10n.qirshTipsOpen,
         title: l10n.txnTabTransactions,
-        preview: AppTransactionRow(
-          title: merchant,
-          amount: 85,
-          currency: 'EGP',
-          isAi: true,
-          categoryIcon: AppLucideIcons.shoppingBag,
-          subtitle: l10n.setCategoryIconName('shopping'),
-          horizontalPadding: 0,
-        ),
+        instructions: l10n.qirshTipsOpen,
+        frames: const [_Frame('transactions', 720 / 164)],
       ),
       (
+        title: l10n.txnChangeCategory,
         instructions: l10n.qirshTipsChange,
-        title: merchant,
-        preview: Wrap(
-          spacing: AppSpacing.s2,
-          runSpacing: AppSpacing.s2,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _PreviewChoice(l10n.setCategoryIconName('shopping')),
-            _PreviewChoice(l10n.txnChangeCategory, selected: true),
-          ],
-        ),
+        frames: const [_Frame('details', 1080 / 235)],
       ),
       (
+        title: l10n.qirshTipsPickCategoryTitle,
+        instructions: l10n.qirshTipsPickCategory,
+        frames: const [_Frame('category', 1080 / 438)],
+      ),
+      (
+        title: l10n.ccScope,
         instructions: l10n.qirshTipsScope,
-        title: l10n.ccTitle,
-        preview: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _PreviewChoice(cafe, selected: true, icon: AppLucideIcons.coffee),
-            const SizedBox(height: AppSpacing.s3),
-            Text(l10n.ccScope, style: AppTypography.caption(colors.textMuted)),
-            const SizedBox(height: AppSpacing.s2),
-            Wrap(
-              spacing: AppSpacing.s2,
-              runSpacing: AppSpacing.s2,
-              children: [
-                _PreviewChoice(l10n.ccScopeThis),
-                _PreviewChoice(l10n.ccScopeMerchant, selected: true),
-              ],
-            ),
-          ],
-        ),
+        frames: const [
+          _Frame('merchant-scope', 1080 / 154),
+          _Frame('update-and-save', 1080 / 465),
+        ],
       ),
       (
-        instructions: l10n.qirshTipsPast,
-        title: l10n.ccAlsoUpdatePast,
-        preview: Wrap(
-          spacing: AppSpacing.s2,
-          runSpacing: AppSpacing.s2,
-          children: [
-            _PreviewChoice(l10n.qirshTipsOn,
-                selected: true, icon: Icons.toggle_on_outlined),
-            _PreviewChoice(l10n.ccSave, selected: true),
-          ],
-        ),
-      ),
-      (
-        instructions: l10n.qirshTipsRule,
         title: l10n.setLearnedRules,
-        preview: ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(AppLucideIcons.coffee, color: colors.primary),
-          title: Text(merchant),
-          subtitle: Text(cafe),
-        ),
+        instructions: l10n.qirshTipsRule,
+        frames: const [
+          _Frame('rules-heading', 1080 / 192),
+          _Frame('saved-rule', 1080 / 195),
+        ],
       ),
     ];
 
     return SettingsV2Page(
       title: l10n.qirshTipsTitle,
-      subtitle: l10n.qirshTipsToday,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.s4),
-          child: Text(l10n.qirshTipsQuestion,
-              style: AppTypography.sectionTitle(colors.textPrimary)),
-        ),
-        for (final step in steps) ...[
-          Text(step.instructions,
-              style: AppTypography.body(colors.textPrimary)),
-          const SizedBox(height: AppSpacing.s2),
-          ExcludeSemantics(
-            child: SettingsV2Group(children: [
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.s3),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(step.title,
-                        style: AppTypography.subhead(colors.textPrimary)),
-                    const SizedBox(height: AppSpacing.s2),
-                    step.preview,
-                  ],
-                ),
+        const SizedBox(height: AppSpacing.s4),
+        SettingsV2Group(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.s4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.qirshTipsToday,
+                    style: AppTypography.caption(colors.textSecondary),
+                  ),
+                  const SizedBox(height: AppSpacing.s2),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.qirshTipsQuestion,
+                      style: AppTypography.title2(colors.textPrimary),
+                    ),
+                  ),
+                ],
               ),
-            ]),
-          ),
-          const SizedBox(height: AppSpacing.s5),
-        ],
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.s4),
+        SettingsV2Group(
+          dividerIndent: AppSpacing.s4,
+          children: [
+            for (final (index, step) in steps.indexed)
+              _GuideStep(
+                number: stepNumber.format(index + 1),
+                title: step.title,
+                instructions: step.instructions,
+                extra: index == 3 ? l10n.qirshTipsPast : null,
+                frames: step.frames,
+              ),
+          ],
+        ),
       ],
     );
   }
 }
 
-class _PreviewChoice extends StatelessWidget {
-  const _PreviewChoice(this.label, {this.selected = false, this.icon});
+class _Frame {
+  const _Frame(this.asset, this.aspectRatio);
 
-  final String label;
-  final bool selected;
-  final IconData? icon;
+  final String asset;
+  final double aspectRatio;
+}
+
+class _GuideStep extends StatelessWidget {
+  const _GuideStep({
+    required this.number,
+    required this.title,
+    required this.instructions,
+    required this.extra,
+    required this.frames,
+  });
+
+  final String number;
+  final String title;
+  final String instructions;
+  final String? extra;
+  final List<_Frame> frames;
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? context.colors.primary : context.colors.textMuted;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s3,
-        vertical: AppSpacing.s2,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Wrap(
-        spacing: AppSpacing.s2,
-        crossAxisAlignment: WrapCrossAlignment.center,
+    final colors = context.colors;
+    final bodyStyle = AppTypography.callout(colors.textSecondary);
+
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.s4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (icon != null) Icon(icon, size: 18, color: color),
-          Text(label, style: AppTypography.caption(color)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s2,
+                  vertical: AppSpacing.s1,
+                ),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child:
+                    Text(number, style: AppTypography.caption(colors.primary)),
+              ),
+              const SizedBox(width: AppSpacing.s2),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(title,
+                      style: AppTypography.subhead(colors.textPrimary)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s2),
+          Text(instructions, style: bodyStyle),
+          if (extra case final text?) ...[
+            const SizedBox(height: AppSpacing.s2),
+            Text(text, style: bodyStyle),
+          ],
+          const SizedBox(height: AppSpacing.s3),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: colors.divider),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(1),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.md - 1),
+                child: Column(
+                  children: [
+                    for (final (index, frame) in frames.indexed) ...[
+                      if (index > 0) Divider(height: 1, color: colors.divider),
+                      AspectRatio(
+                        aspectRatio: frame.aspectRatio,
+                        child: Image.asset(
+                          'assets/tips/${frame.asset}.png',
+                          fit: BoxFit.fill,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

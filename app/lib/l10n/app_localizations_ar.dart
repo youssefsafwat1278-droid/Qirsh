@@ -8097,24 +8097,25 @@ class AppL10nAr extends AppL10n {
   String get qirshTipsQuestion => 'أعمل إيه لو قِرش صنّف عملية غلط؟';
 
   @override
-  String get qirshTipsSampleMerchant => 'مقهى النخيل';
-
-  @override
   String get qirshTipsOpen => 'من «العمليات»، افتح العملية التي تريد تصحيحها.';
 
   @override
   String get qirshTipsChange => 'في تفاصيل العملية، اضغط «تغيير التصنيف».';
 
   @override
+  String get qirshTipsPickCategoryTitle => 'اختيار التصنيف';
+
+  @override
+  String get qirshTipsPickCategory =>
+      'اختار التصنيف الصحيح من الاختيارات الموجودة.';
+
+  @override
   String get qirshTipsScope =>
-      'اختر التصنيف الصحيح. «هذه العملية» تعدّل العملية وحدها. «هذا المتجر» يحفظ التصنيف لعملياتك القادمة من المتجر نفسه.';
+      '«هذه العملية» تعدّل العملية وحدها. «هذا المتجر» يحفظ التصنيف لعملياتك القادمة من المتجر نفسه.';
 
   @override
   String get qirshTipsPast =>
       'لو عايز تطبّق التصنيف على العمليات السابقة المؤهلة، فعّل «حدّث العمليات السابقة أيضًا» ثم اضغط «حفظ التعديل».';
-
-  @override
-  String get qirshTipsOn => 'مفعّل';
 
   @override
   String get qirshTipsRule =>
