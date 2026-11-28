@@ -103,7 +103,11 @@ class ReplicaRecovery {
     final rows = await _select(old, 'SELECT * FROM user_settings');
     if (rows.length != 1) throw const RecoveryIncompleteException(1);
     final source = await _fit('user_settings', rows.single);
-    final sourceKeys = source.keys.toList()..sort();
+    // Preserve the fingerprint of a recovery started by 1.0 when its new
+    // preference is still at the default.
+    final sourceKeys = source.keys.where((key) =>
+        key != 'financial_month_start_day' || source[key] != 1).toList()
+      ..sort();
     final fingerprint = sha256
         .convert(utf8.encode(
             jsonEncode({for (final key in sourceKeys) key: source[key]})))
@@ -135,9 +139,12 @@ class ReplicaRecovery {
             'ai_consent_at',
             'cloud_processing_enabled',
             'ai_consent_granted',
-            'financial_month_start_day',
           ]) {
             if (target[c] != source[c]) throw const RecoveryIncompleteException(1);
+          }
+          if ((target['financial_month_start_day'] ?? 1) !=
+              (source['financial_month_start_day'] ?? 1)) {
+            throw const RecoveryIncompleteException(1);
           }
         } else {
           // Anything else must be EXACTLY the fresh default seed: every
