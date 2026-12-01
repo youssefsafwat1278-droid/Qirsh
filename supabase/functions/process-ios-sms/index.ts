@@ -77,7 +77,7 @@ type NotificationPayload = {
 type ShownCapture = ParsedCapture & { ruleCategory?: string };
 
 const CAPTURE_RATE_LIMIT_PER_DAY = 300;
-const LEASE_SECONDS = 60; // above the AI time per message: 3.5 s (rule path, parse.ts), AI_TOTAL_BUDGET_MS 38 s (AI-primary)
+const LEASE_SECONDS = 60; // above the AI time per message: 3.5 s (rule path, parse.ts), AI_TOTAL_BUDGET_MS 40 s (AI-primary)
 // Waits before re-trying capture_ai_dispatch after a transient 55P03 (0.75 s in all).
 const DISPATCH_BUSY_RETRY_MS = [250, 500];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

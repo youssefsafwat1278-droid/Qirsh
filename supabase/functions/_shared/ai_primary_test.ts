@@ -197,7 +197,7 @@ Deno.test('no request starts with too little time left', async () => {
     beforeAttempt: () => Promise.resolve(true),
     validate: () => null, sleep: () => Promise.resolve(),
     // A slow 503 that uses up the budget.
-    fetcher: () => { calls++; clock += 35000; return Promise.resolve(new Response('', { status: 503 })); },
+    fetcher: () => { calls++; clock += AI_TOTAL_BUDGET_MS - 3000; return Promise.resolve(new Response('', { status: 503 })); },
   });
   assertEquals(reply, { ok: false, reason: 'unavailable', attempts: 1 });
   assertEquals(calls, 1);
