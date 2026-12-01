@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -93,9 +94,27 @@ class SupabaseProfilePhotoRemote implements ProfilePhotoRemote {
       if (bytes.length > maxBytes) throw StateError('profile_photo_too_large');
       return bytes;
     } on StorageException catch (e) {
-      if (e.statusCode == '404' || e.error == 'not_found') return null;
+      if (isMissingObject(e)) return null;
       rethrow;
     }
+  }
+}
+
+/// Whether a Storage error means "no such object". A byte download is sent
+/// without JSON decoding, so a miss arrives as HTTP 400 with the JSON reply
+/// (`"statusCode":"404","error":"not_found"`) left as the message: matching
+/// only the decoded fields saw every miss as a failure and asked again on
+/// every sync cycle (48 refused requests, 2026-11-30 to 2026-12-01).
+@visibleForTesting
+bool isMissingObject(StorageException e) {
+  if (e.statusCode == '404' || e.error == 'not_found') return true;
+  if (e.statusCode != '400') return false;
+  try {
+    final body = jsonDecode(e.message);
+    return body is Map &&
+        ('${body['statusCode']}' == '404' || body['error'] == 'not_found');
+  } on FormatException {
+    return false;
   }
 }
 
