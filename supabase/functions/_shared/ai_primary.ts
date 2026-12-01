@@ -154,6 +154,8 @@ export async function runPrimaryAi(options: {
           }),
         });
       if (!response.ok) {
+        // Content-free: only the provider's HTTP status, to tell quota from outage.
+        console.log(JSON.stringify({ event: 'ai_provider_http', status: response.status, attempt }));
         const retryable = [408, 429, 500, 502, 503, 504].includes(response.status);
         if (!retryable) return { ok: false, reason: 'unavailable', attempts: attempt };
         const header = response.headers.get('Retry-After');
@@ -190,6 +192,7 @@ export async function runPrimaryAi(options: {
       }
     } catch (error) {
       reason = 'unavailable';
+      console.log(JSON.stringify({ event: 'ai_provider_error', name: error instanceof Error ? error.name : 'unknown', attempt }));
       // At most one retry after a timeout: a second slow answer is retried
       // later (the message stays retryable), not within this request.
       if (error instanceof DOMException && error.name === 'TimeoutError') {
