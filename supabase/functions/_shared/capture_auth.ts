@@ -190,6 +190,9 @@ export async function verifyUserJwt(req: Request): Promise<UserJwt> {
   return { ok: true, userId: user.id, client };
 }
 
+// Waits before repeating the rate-limit RPC after a transient 55P03.
+const BUSY_RETRY_MS = [250, 500];
+
 export async function bumpCaptureEndpointRateLimit(
   supabase: ReturnType<typeof serviceClient>,
   installIdHash: string,
@@ -197,11 +200,22 @@ export async function bumpCaptureEndpointRateLimit(
   limit: number,
 ): Promise<boolean> {
   const key = `${installIdHash}:${endpoint}`;
-  const atomic = await supabase.rpc('bump_capture_rate_limit', {
+  const bump = () => supabase.rpc('bump_capture_rate_limit', {
     p_install_id_hash: key,
     p_limit: limit,
   });
+  // 55P03: another request of the same account holds the account fence (the
+  // app sends several at once). The call rolled back, so it is repeated.
+  let atomic = await bump();
+  for (const delayMs of BUSY_RETRY_MS) {
+    if (atomic.error?.code !== '55P03') break;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    atomic = await bump();
+  }
   if (!atomic.error && typeof atomic.data === 'boolean') return atomic.data;
+  // Still busy: not a reason to fall back to the table, which this role may
+  // not write (403).
+  if (atomic.error?.code === '55P03') return false;
 
   const today = new Date().toISOString().slice(0, 10);
   const { data } = await supabase

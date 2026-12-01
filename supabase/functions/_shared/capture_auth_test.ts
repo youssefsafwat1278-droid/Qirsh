@@ -139,3 +139,25 @@ Deno.test('readGeneration: a non-negative safe integer under any key, else 0 (ol
   }
   assertEquals(readGeneration({}, 'client_generation'), 0);
 });
+
+Deno.test('bumpCaptureEndpointRateLimit repeats a busy RPC and never writes the table', async () => {
+  for (const busyCalls of [1, 3]) {
+    let calls = 0;
+    const tables: string[] = [];
+    const supabase = {
+      rpc() {
+        calls++;
+        return Promise.resolve(calls <= busyCalls
+          ? { data: null, error: { code: '55P03', message: 'account_busy' } }
+          : { data: true, error: null });
+      },
+      from(table: string) {
+        tables.push(table);
+        throw new Error('table fallback used');
+      },
+    };
+    const limited = await bumpCaptureEndpointRateLimit(supabase as never, 'h', 'set-device-consent', 10);
+    // Busy once: the retry's answer counts. Busy throughout: not limited.
+    assertEquals([calls, limited, tables], busyCalls === 1 ? [2, true, []] : [3, false, []]);
+  }
+});
