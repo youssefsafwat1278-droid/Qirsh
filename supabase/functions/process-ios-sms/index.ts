@@ -79,8 +79,8 @@ type ShownCapture = ParsedCapture & { ruleCategory?: string };
 
 const CAPTURE_RATE_LIMIT_PER_DAY = 300;
 const LEASE_SECONDS = 60; // above the AI time per message: 3.5 s (rule path, parse.ts), AI_TOTAL_BUDGET_MS 40 s (AI-primary)
-// Waits before re-trying capture_ai_dispatch after a transient 55P03 (0.75 s in all).
-const DISPATCH_BUSY_RETRY_MS = [250, 500];
+// Waits before re-trying an RPC after a transient 55P03 (0.75 s in all).
+const BUSY_RETRY_MS = [250, 500];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ProcessIosSmsDependencies = {
@@ -227,7 +227,8 @@ export async function handleProcessIosSms(
   const supabase = dependencies.createServiceClient();
   const auth = await dependencies.verifyDevice(supabase, installId, deviceSecret);
   if (!auth.ok) return json({ error: auth.error }, auth.status);
-  const rpc: Rpc = (fn, args) => supabase.rpc(fn, args) as unknown as ReturnType<Rpc>;
+  const rpc: Rpc = (fn, args) =>
+    retryWhileBusy(() => supabase.rpc(fn, args) as unknown as ReturnType<Rpc>);
 
   const rawFingerprint = await sha256Hex(`${auth.installIdHash}|${payloadId}|${sanitizedText}`);
   const aiPrimary = body.analysis_mode === AI_PRIMARY_MODE;
@@ -340,21 +341,14 @@ export async function handleProcessIosSms(
       // memory (no account data: read for Cloud and smart-analysis-only alike).
       memory: aiPrimary ? memoryReader : undefined,
       beforeAi: async () => {
-        const dispatchOnce = () => rpc('capture_ai_dispatch', {
+        // rpc() retries a 55P03 briefly before the capture is released as
+        // account_busy. Each call re-checks consent, ownership, the lease and
+        // the quota; nothing is reserved until one is allowed.
+        const dispatch = await rpc('capture_ai_dispatch', {
           p_install_id_hash: auth.installIdHash,
           p_payload_id: payloadId,
           p_lease_token: leaseToken,
         });
-        // A 55P03 is a momentary lock held by another request of the same
-        // account (e.g. sync-captures): retried briefly before the capture is
-        // released as account_busy. Each call re-checks consent, ownership,
-        // the lease and the quota; nothing is reserved until one is allowed.
-        let dispatch = await dispatchOnce();
-        for (const delayMs of DISPATCH_BUSY_RETRY_MS) {
-          if (dispatch.error?.code !== '55P03') break;
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-          dispatch = await dispatchOnce();
-        }
         const data = dispatch.data as Json | null;
         if (!dispatch.error && data?.allowed === true) {
           // After consent, ownership and the quota (capture_claim, bumpRateLimit,
@@ -663,6 +657,23 @@ async function replayResponse(
   });
 }
 
+/**
+ * Runs an RPC again after a 55P03. The account fence raises it when another
+ * request of the same account holds the gate (two sends of one message, a
+ * sync running): the whole call was rolled back, so it is safe to repeat.
+ */
+async function retryWhileBusy<T extends { error: { code?: string } | null }>(
+  call: () => PromiseLike<T>,
+): Promise<T> {
+  let result = await call();
+  for (const delayMs of BUSY_RETRY_MS) {
+    if (result.error?.code !== '55P03') break;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    result = await call();
+  }
+  return result;
+}
+
 async function bumpRateLimit(
   supabase: ReturnType<typeof serviceClient>,
   installIdHash: string,
@@ -670,13 +681,16 @@ async function bumpRateLimit(
   // Atomic increment via RPC (migration 0028). Falls back to the legacy
   // read-then-upsert if the function is not deployed yet, so the endpoint
   // never breaks on migration-ordering during rollout.
-  const atomic = await supabase.rpc('bump_capture_rate_limit', {
+  const atomic = await retryWhileBusy(() => supabase.rpc('bump_capture_rate_limit', {
     p_install_id_hash: installIdHash,
     p_limit: CAPTURE_RATE_LIMIT_PER_DAY,
-  });
+  }));
   if (!atomic.error && typeof atomic.data === 'boolean') {
     return atomic.data;
   }
+  // The function exists and the account stayed busy: not a reason to fall
+  // back to the table, which this role may not write (403).
+  if (atomic.error?.code === '55P03') return false;
   const today = new Date().toISOString().slice(0, 10);
   const { data } = await supabase
     .from('capture_rate_limits')

@@ -988,3 +988,28 @@ Deno.test('the saved push names the analysed category when the owner has no merc
     { ...parsed, ruleCategory: 'shopping' }, 'ar', null);
   assertEquals(ruled.body, 'SPINNEYS ZAMALEK · تسوق');
 });
+
+Deno.test('a transient 55P03 on claim, rate limit or finalize is retried: saved, never a 500', async () => {
+  for (const busyRpc of ['capture_claim', 'bump_capture_rate_limit', 'capture_finalize']) {
+    const fake = fakeCapture({ device: linkedA });
+    const original = fake.client.rpc;
+    let busyCalls = 0;
+    const tables: string[] = [];
+    const from = fake.client.from;
+    fake.client.from = ((table: string) => {
+      tables.push(table);
+      return from(table);
+    }) as typeof fake.client.from;
+    fake.client.rpc = (name, args) => {
+      if (name === busyRpc && ++busyCalls === 1) {
+        return Promise.resolve({ data: null, error: { code: '55P03', message: 'account_busy' } }) as never;
+      }
+      return original(name, args);
+    };
+    const r = await post(fake, v2({ payloadId: `busy-${busyRpc}`, sanitizedText: RESOLVED }));
+    assertEquals([busyRpc, r.status, r.json.state], [busyRpc, 200, 'processed']);
+    assertEquals(busyCalls, 2);
+    // A busy rate-limit RPC never falls back to writing the table directly.
+    assertEquals(tables.includes('capture_rate_limits'), false);
+  }
+});
