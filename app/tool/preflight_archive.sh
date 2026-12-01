@@ -42,6 +42,17 @@ PY
   sup=$(printf '%s\n' "$defines" | grep -c '^SUPABASE_' || true)
   if [ "$sup" -ge 2 ]; then say "SUPABASE_URL + ANON_KEY present" "OK"
   else say "SUPABASE_URL + ANON_KEY present" "*** FAIL (release fails closed without them) ***"; fail=1; fi
+  # Build 212 (1.1.0) shipped without it: no crash or error reached Sentry.
+  # Checked for a non-empty value (Codemagic passes SENTRY_DSN="" when unset).
+  dsn=$(python3 - <<'PY'
+import base64
+line = [l for l in open('ios/Flutter/Generated.xcconfig') if l.startswith('DART_DEFINES=')]
+vals = [base64.b64decode(v).decode('utf-8', 'replace') for v in (line[0].split('=', 1)[1].strip().split(',') if line else [])]
+print(1 if any(v.startswith('SENTRY_DSN=https://') for v in vals) else 0)
+PY
+)
+  if [ "$dsn" = "1" ]; then say "SENTRY_DSN present" "OK"
+  else say "SENTRY_DSN present" "*** FAIL (Sentry stays off without it) ***"; fail=1; fi
 else
   say "Generated.xcconfig exists" "*** FAIL ***"; fail=1
 fi
