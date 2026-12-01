@@ -54,9 +54,10 @@ void main() {
             expect(find.byType(CircularProgressIndicator), findsOneWidget);
             final material = tester.widget<Material>(
                 find.descendant(of: button, matching: find.byType(Material)));
-            const ink = Colors.black;
+            final ink = dark ? Colors.black : Colors.white;
             final fill = material.color!.computeLuminance();
-            final busyContrast = (fill + .05) / .05;
+            final busyContrast =
+                dark ? (fill + .05) / .05 : 1.05 / (fill + .05);
             final label = find.descendant(
                 of: button, matching: find.text(l10n.startPreparing));
             expect(

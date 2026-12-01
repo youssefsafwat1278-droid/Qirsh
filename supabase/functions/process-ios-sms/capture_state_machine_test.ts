@@ -509,6 +509,23 @@ Deno.test('CAP-3: APNs alert is generic, with no amount, merchant, card or sende
   });
 });
 
+Deno.test('muted saved captures stay recorded without APNs or a replay push', async () => {
+  const fake = fakeCapture({ device: { ...linkedA, apns_token: 'tok' } });
+  await withApns(ok200, async (sent) => {
+    const input = v2({ payloadId: 'muted', sanitizedText: RESOLVED });
+    const muted = await post(fake, { ...input, muteSavedCapture: true });
+    assertEquals(muted.json.capture.status, 'processed');
+    assertEquals(muted.json.pushSent, false);
+    const replay = await post(fake, input);
+    assertEquals(replay.json.idempotent, true);
+    assertEquals(replay.json.pushSent, false);
+    assertEquals(sent.length, 0);
+    const next = await post(fake, v2({ payloadId: 'unmuted', sanitizedText: RESOLVED }));
+    assertEquals(next.json.pushSent, true);
+    assertEquals(sent.length, 1);
+  });
+});
+
 // Decision 3.12 privacy bound (same rule as _shared/capture_push_test.ts): the
 // only run of four or more digits allowed is the masked suffix "••dddd".
 function assertNoIdentifierDigits(text: string): void {

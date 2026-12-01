@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/di/app_providers.dart';
@@ -11,6 +12,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/widgets/app_toast.dart';
 import '../../core/utils/l10n_ext.dart';
 import '../settings/settings_providers.dart';
+import 'widgets/qirsh_blue.dart';
 
 /// First interactive screen; completion is local to this installation.
 class OnboardingLanguageScreen extends ConsumerStatefulWidget {
@@ -55,7 +57,18 @@ class _LanguageState extends ConsumerState<OnboardingLanguageScreen> {
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: AppBrandBlue.brand,
-        body: SafeArea(
+        body: DecoratedBox(
+          // The prototype's language screen: a lit Qirsh-blue field, brightest
+          // at the top centre.
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment.topCenter,
+              radius: 1.25,
+              colors: [Color(0xFF1D5BF0), Color(0xFF0B3BC6), AppBrandBlue.brand],
+              stops: [0, .42, 1],
+            ),
+          ),
+          child: SafeArea(
           child: Center(
               child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -65,28 +78,49 @@ class _LanguageState extends ConsumerState<OnboardingLanguageScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Center(
-                          child:
-                              Image.asset(AppAssets.qirshLogoFull, width: 88)),
+                          child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                                color: Color(0x73001050),
+                                blurRadius: 28,
+                                offset: Offset(0, 12)),
+                          ],
+                        ),
+                        child:
+                            Image.asset(AppAssets.qirshLogoFull, width: 96),
+                      )),
                       const SizedBox(height: 36),
-                      Text(l.languageFirstTitle,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 30,
-                              fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 12),
-                      Text(l.languageFirstBody,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 16,
-                              height: 1.6)),
+                      qirshRise(
+                          context,
+                          Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(l.languageFirstTitle,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 30,
+                                        fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 12),
+                                Text(l.languageFirstBody,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        color: Colors.white
+                                            .withValues(alpha: .76),
+                                        fontSize: 16,
+                                        height: 1.6)),
+                              ]),
+                          delay: 600.ms),
                       const SizedBox(height: 32),
-                      _language('en', 'English', 'EN'),
+                      qirshRise(context, _language('en', 'English', 'EN'),
+                          delay: 800.ms),
                       const SizedBox(height: 12),
-                      _language('ar', 'العربية', 'ع'),
+                      qirshRise(context, _language('ar', 'العربية', 'ع'),
+                          delay: 900.ms),
                       const SizedBox(height: 32),
-                      FilledButton(
+                      qirshRise(context, FilledButton(
                           key: const ValueKey('language-first-continue'),
                           onPressed:
                               _saving || _selected == null ? null : _continue,
@@ -100,8 +134,10 @@ class _LanguageState extends ConsumerState<OnboardingLanguageScreen> {
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(18))),
                           child: Text(l.storyContinueCta)),
+                          delay: 1000.ms),
                     ])),
           )),
+        ),
         ),
       ),
     );
@@ -114,8 +150,12 @@ class _LanguageState extends ConsumerState<OnboardingLanguageScreen> {
         selected: selected,
         button: true,
         child: Material(
-          color: selected ? Colors.white : Colors.white.withValues(alpha: .09),
-          borderRadius: BorderRadius.circular(20),
+          color: selected ? Colors.white : Colors.white.withValues(alpha: .10),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: selected
+                  ? BorderSide.none
+                  : BorderSide(color: Colors.white.withValues(alpha: .14))),
           child: InkWell(
             key: ValueKey('language-first-$code'),
             borderRadius: BorderRadius.circular(20),
@@ -125,15 +165,23 @@ class _LanguageState extends ConsumerState<OnboardingLanguageScreen> {
                     setState(() => _selected = code);
                     ref.read(preSignInLanguageProvider.notifier).state = code;
                   },
-            child: Padding(
-                padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
+                child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 child: Row(children: [
-                  Text(short,
-                      style: TextStyle(
-                          color: color,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700)),
-                  const SizedBox(width: 18),
+                  SizedBox.square(
+                    dimension: 32,
+                    child: Center(
+                      child: Text(short,
+                          style: TextStyle(
+                              color: color,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
                   Expanded(
                       child: Text(label,
                           style: TextStyle(
@@ -144,8 +192,12 @@ class _LanguageState extends ConsumerState<OnboardingLanguageScreen> {
                       selected
                           ? Icons.check_circle_rounded
                           : Icons.circle_outlined,
-                      color: color),
+                      size: 26,
+                      color: selected
+                          ? AppBrandBlue.brand
+                          : Colors.white.withValues(alpha: .6)),
                 ])),
+            ),
           ),
         ));
   }

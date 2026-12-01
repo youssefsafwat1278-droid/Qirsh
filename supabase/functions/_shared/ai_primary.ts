@@ -58,14 +58,17 @@ export const TRANSACTION_SCHEMA = {
   additionalProperties: false,
 };
 
-/** One provider request's limit: answered requests took p50 7.3 s, p95 11.8 s. */
-export const AI_ATTEMPT_TIMEOUT_MS = 20000;
+/**
+ * One provider request's limit: answered requests took p50 7.3 s, p95 11.8 s,
+ * but on 2026-12-01 a full request took ~26 s and 20 s cut every one off.
+ */
+export const AI_ATTEMPT_TIMEOUT_MS = 34000;
 /**
  * All requests for one message, repairs and the one timeout retry included:
  * under the 45 s the app waits for parse-sms and well under the 60 s
  * process-ios-sms lease (and the Edge Function wall clock).
  */
-export const AI_TOTAL_BUDGET_MS = 38000;
+export const AI_TOTAL_BUDGET_MS = 40000;
 /** A request with less time than this left is not started. */
 const MIN_ATTEMPT_MS = 5000;
 
@@ -154,6 +157,8 @@ export async function runPrimaryAi(options: {
           }),
         });
       if (!response.ok) {
+        // Content-free: only the provider's HTTP status, to tell quota from outage.
+        console.log(JSON.stringify({ event: 'ai_provider_http', status: response.status, attempt }));
         const retryable = [408, 429, 500, 502, 503, 504].includes(response.status);
         if (!retryable) return { ok: false, reason: 'unavailable', attempts: attempt };
         const header = response.headers.get('Retry-After');
@@ -190,6 +195,7 @@ export async function runPrimaryAi(options: {
       }
     } catch (error) {
       reason = 'unavailable';
+      console.log(JSON.stringify({ event: 'ai_provider_error', name: error instanceof Error ? error.name : 'unknown', attempt }));
       // At most one retry after a timeout: a second slow answer is retried
       // later (the message stays retryable), not within this request.
       if (error instanceof DOMException && error.name === 'TimeoutError') {

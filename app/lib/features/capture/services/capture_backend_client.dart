@@ -175,6 +175,7 @@ class CaptureBackendClient {
     // Whether the server's push may carry the outcome's details (the user's
     // lock-screen preference at upload time); the constructor's value if null.
     bool? notificationDetails,
+    bool muteSavedCapture = false,
   }) async {
     final response = await _http
         .post(
@@ -192,6 +193,7 @@ class CaptureBackendClient {
             'tzOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
             'allowAi': allowAi,
             'notificationDetails': notificationDetails ?? _notificationDetails,
+            if (muteSavedCapture) 'muteSavedCapture': true,
             if (allowAi) 'analysis_mode': 'ai_primary_v1',
             if (allowAi) 'backgroundAnalysis': true,
             if (allowAi) 'localNotification': false,

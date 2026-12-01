@@ -94,6 +94,7 @@ class _RotatingCaptureClient implements CaptureBackendClient {
     bool schemaV2 = false,
     int? textLength,
     bool? notificationDetails,
+    bool muteSavedCapture = false,
   }) async {}
 
   @override

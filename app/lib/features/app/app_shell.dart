@@ -2192,6 +2192,13 @@ class _AppShellState extends ConsumerState<AppShell> {
         (previous, next) {
       if (next.hasValue) unawaited(_reconcileAchievements());
     });
+    ref.listen(scopedRevisionProvider('bill_payments,subscriptions'),
+        (previous, next) {
+      if (previous?.hasValue == true && next.hasValue &&
+          previous?.valueOrNull != next.valueOrNull) {
+        unawaited(_replanScheduledNotifications());
+      }
+    });
     // A scheduled notification is composed NOW and delivered hours or days
     // later, so it carries the language that was current when it was planned.
     // Re-planning otherwise happens only on cold start and on resume, which

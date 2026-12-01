@@ -167,7 +167,7 @@ class _BillsOverviewState extends ConsumerState<BillsOverview> {
             for (final suggestion in suggestions)
               _SuggestionRow(
                 suggestion: suggestion,
-                currencyLabel: Currency.label(context, widget.baseCurrency),
+                currencyLabel: Currency.label(context, suggestion.estimatedAmountMoney.currency),
               ),
           ]),
         ],
@@ -201,12 +201,12 @@ class _BillsOverviewState extends ConsumerState<BillsOverview> {
         isSubs ? widget.subscriptionsMonthly : widget.instalmentsMonthly;
     final activeCount =
         items.where((b) => b.status == BillStatus.active).length;
-    final now = DateTime.now();
-    final weekEnd = now.add(const Duration(days: 7));
-    final nextThisWeek = items
-        .where((b) =>
-            !b.nextDueDate.isBefore(now) && b.nextDueDate.isBefore(weekEnd))
-        .length;
+    final nextThisWeek = items.where((bill) {
+      final days = _daysUntil(bill.nextDueDate);
+      return bill.status == BillStatus.active && days >= 0 && days < 7 &&
+          !(bill.type == BillType.installment && bill.totalInstallments != null &&
+              bill.paidCount != null && bill.remainingInstallments == 0);
+    }).length;
     final debt = isSubs
         ? null
         : installmentsRemainingTotalMoney(
@@ -303,7 +303,12 @@ class _BillsOverviewState extends ConsumerState<BillsOverview> {
   }
 }
 
-int _daysUntil(DateTime due) => due.difference(DateTime.now()).inDays;
+int _daysUntil(DateTime due) {
+  final day = due.toLocal();
+  final now = DateTime.now();
+  return DateTime.utc(day.year, day.month, day.day)
+      .difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+}
 
 bool _isOverdue(BillEntity bill) =>
     bill.status == BillStatus.active && _daysUntil(bill.nextDueDate) < 0;
@@ -650,6 +655,8 @@ class _SuggestionRow extends StatelessWidget {
         context,
         initialType: BillType.subscription,
         initialName: suggestion.name,
+        initialAmount: suggestion.estimatedAmountMoney,
+        initialMerchantId: suggestion.merchantId,
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),

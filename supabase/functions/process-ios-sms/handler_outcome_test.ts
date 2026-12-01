@@ -311,7 +311,7 @@ Deno.test('native banner ownership persists and suppresses APNs and retries, inc
 });
 
 Deno.test('AI-primary Shortcut gets a pending receipt before its verified result commits', async () => {
-  const fake = fakeSupabase();
+  const fake = fakeSupabase({ apnsToken: 'test-token' });
   const stub = stubGemini({
     is_transaction: true, amount: 250, amount_text: '250.00', currency: 'EGP',
     merchant: 'CARREFOUR', type: 'payment', direction: 'debit', category: 'groceries',
@@ -319,7 +319,7 @@ Deno.test('AI-primary Shortcut gets a pending receipt before its verified result
   const background: Promise<unknown>[] = [];
   try {
     const body = { payloadId: 'primary-1', sanitizedText: RESOLVED,
-      allowAi: true, analysis_mode: 'ai_primary_v1', backgroundAnalysis: true };
+      allowAi: true, analysis_mode: 'ai_primary_v1', backgroundAnalysis: true, muteSavedCapture: true };
     const res = await handleProcessIosSms(request(body), {
       ...deps(fake), waitUntil: (work) => background.push(work),
     });
@@ -332,6 +332,8 @@ Deno.test('AI-primary Shortcut gets a pending receipt before its verified result
     const parsed = saved.parsed as Record<string, unknown>;
     assertEquals(parsed.amount, 250);
     assertEquals(parsed.parserSource, 'ai');
+    assertEquals((saved.notification as Record<string, unknown>).muteSavedCapture, true);
+    assertEquals(Boolean(saved.apns_push_sent_at), false);
     const replay = await handleProcessIosSms(request(body), deps(fake));
     assertEquals(replay.status, 200);
     assertEquals(stub.calls, 1);

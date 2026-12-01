@@ -339,6 +339,11 @@ class AppSession extends ValueNotifier<SessionStatus> {
       _databaseOpenReservation;
 
   int _databaseLossGeneration = 0;
+  // Only a plain expiry of an already admitted session can be reconsidered
+  // after routine rotation. Any later loss or identity change retires it.
+  ({int epoch, int loss})? _routineExpiry;
+  int _routineLossGeneration = 0;
+  ({String digest, Future<void> result})? _routineReconciliation;
   bool _databasePublicationDenied = false;
   _Admission? _databaseOpeningAdmission;
   _DatabaseIdentityPublication? _databaseIdentityPublication;
@@ -346,7 +351,10 @@ class AppSession extends ValueNotifier<SessionStatus> {
   void _revokeDatabasePublication({bool authenticationLoss = true}) {
     _databaseIdentityPublication = null;
     _databaseLossGeneration++;
-    if (authenticationLoss) _databasePublicationDenied = true;
+    if (authenticationLoss) {
+      _databasePublicationDenied = true;
+      _routineLossGeneration++;
+    }
     _databaseHostAdmission?._revoked = true;
   }
 
@@ -856,6 +864,8 @@ class AppSession extends ValueNotifier<SessionStatus> {
   /// test sharing this singleton.
   @visibleForTesting
   void debugResetAdmissionState() {
+    _routineExpiry = null;
+    _routineReconciliation = null;
     _ownershipTail = Future<void>.value();
     _identityTail = Future<void>.value();
     _explicitAdmissionEpoch = null;
@@ -2985,7 +2995,8 @@ class AppSession extends ValueNotifier<SessionStatus> {
         await migration;
         check();
       }
-      _welcomeManifestoSeen = welcomeSeen == '1' || legacyOnboardingDone;
+      _welcomeManifestoSeen = _installPresentation?.welcomeSeen ??
+          (welcomeSeen == '1' || legacyOnboardingDone);
       _coachMarksSeen = (coachMarks ?? '').split(',')
           .map((id) => id.trim()).where((id) => id.isNotEmpty).toSet();
       if (logoutPending) {
@@ -3047,6 +3058,7 @@ class AppSession extends ValueNotifier<SessionStatus> {
   /// يعلّم شاشة الترحيب السينمائية كمرئية حتى لا تظهر إلا مرة واحدة.
   Future<void> markWelcomeManifestoSeen() async {
     if (_welcomeManifestoSeen) return;
+    await _installPresentation?.markWelcomeSeen();
     await _storage.write(key: _kWelcomeManifestoSeen, value: '1');
     _welcomeManifestoSeen = true;
     notifyListeners();
@@ -4487,6 +4499,70 @@ class AppSession extends ValueNotifier<SessionStatus> {
     await _reconcileSupabaseSession(client.auth.currentSession, client: client);
   }
 
+  bool canRecoverRoutineExpiry(String? owner) {
+    final host = _accountScope;
+    final scope = host is AccountScopeHost ? host.current : null;
+    return owner != null &&
+        _routineExpiry == (epoch: _admissionEpoch, loss: _routineLossGeneration) &&
+        scope?.uid == owner &&
+        scope?.isLocalRead == false &&
+        !localReadEgressDenied &&
+        !_logoutIncomplete &&
+        !_admissionClosed &&
+        _explicitAdmissionEpoch == null;
+  }
+
+  Future<void> reconcileRoutineRotation(
+    AuthCoordinator coordinator,
+    supabase.SupabaseClient client,
+    RefreshReceipt receipt,
+  ) => reconcileRoutineExpiry(coordinator, client,
+      owner: receipt.owner, digest: receipt.digest);
+
+  Future<void> reconcileRoutineExpiry(
+    AuthCoordinator coordinator,
+    supabase.SupabaseClient client, {
+    required String owner,
+    required String digest,
+  }) async {
+    final expiry = _routineExpiry;
+    if (expiry == null || status != SessionStatus.sessionExpired) return;
+    // Let the offline-grant decision finish before attempting writable access.
+    if (localReadTransitionPending) await _localReadTail;
+    final host = _accountScope;
+    if (host is! AccountScopeHost) return;
+    final scope = host.current;
+    bool current() =>
+        _routineExpiry == expiry &&
+        canRecoverRoutineExpiry(owner) &&
+        identical(AuthCoordinator.active, coordinator) &&
+        identical(_databaseIssuerClient, client) &&
+        identical(_accountScope, host) &&
+        identical(host.current, scope) &&
+        coordinator.sdkDigest == digest &&
+        coordinator.automaticAdmissionDenial() == null &&
+        client.auth.currentSession?.isExpired == false;
+    if (status != SessionStatus.sessionExpired || !current()) return;
+    // Bootstrap and the refresh callback may observe the same installation.
+    // Share the database admission rather than reserving it twice.
+    final pending = _routineReconciliation;
+    if (pending != null) {
+      await pending.result;
+      if (pending.digest == digest || !current()) return;
+      return reconcileRoutineExpiry(coordinator, client, owner: owner, digest: digest);
+    }
+    final result = revalidateSupabaseSessionOnResume(client, authority: _authorityAt(
+        expiry.epoch, owner, canCreate: false, sessionCurrent: current));
+    _routineReconciliation = (digest: digest, result: result);
+    try {
+      await result;
+    } finally {
+      if (identical(_routineReconciliation?.result, result)) {
+        _routineReconciliation = null;
+      }
+    }
+  }
+
   /// Re-checks the live Supabase session against the current in-memory
   /// client state. Call on app resume (a refresh token can be revoked or
   /// expire while backgrounded, with no auth-state event delivered until the
@@ -4582,6 +4658,7 @@ class AppSession extends ValueNotifier<SessionStatus> {
     // invalidates the expiry evidence, before anything else can run.
     if (cause == SessionLossCause.other) _invalidateAsrEvidence();
     _revokeDatabasePublication();
+    if (cause != SessionLossCause.sessionExpiry) _routineExpiry = null;
     // The consent proof is dropped HERE, synchronously, at the origin of the
     // loss and before any early return, and the loss generation advances with it:
     // a later recovery of the status (or a call that changes nothing) never
@@ -4958,12 +5035,18 @@ class AppSession extends ValueNotifier<SessionStatus> {
       return null;
     }
     if (session != null && session.isExpired) {
+      final recoverable = status == SessionStatus.authenticated ||
+          _routineExpiry == (epoch: epoch, loss: _routineLossGeneration);
       _revokeDatabasePublication();
+      // markSessionInvalid below advances the loss generation once. Any other
+      // loss (including from a synchronous listener) invalidates this ticket.
+      final expiry = (epoch: epoch, loss: _routineLossGeneration + 1);
       // A plain expiry (§7.2): native keeps its expiry evidence.
       _revokeConsentProof(expiry: true); // an expired SDK session proves nothing
       _scheduleLocalReadTransition();
       if (_onboardingDone) {
         markSessionInvalid(cause: SessionLossCause.sessionExpiry);
+        if (recoverable) _routineExpiry = expiry;
       }
       return null;
     }
@@ -5357,6 +5440,7 @@ class AppSession extends ValueNotifier<SessionStatus> {
     // unfinished logout's old authority to protect.
     _logoutIncomplete = false;
     value = SessionStatus.needsOnboarding;
+    await _installPresentation?.restartOnboarding();
     // In-memory state is signed-out first, so a reported failure still leaves
     // the app in a safe state — but the failure IS reported: a wipe that left
     // credentials or backup material behind must not look like success.

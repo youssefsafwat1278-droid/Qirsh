@@ -34,6 +34,43 @@ Future<String?> currencyForCountry(
   );
 }
 
+/// A country's national flag (its regional-indicator emoji, rendered by the
+/// system font, so offline) on a small rounded tile.
+class CountryFlagTile extends StatelessWidget {
+  const CountryFlagTile({super.key, required this.flag, this.selected = false});
+
+  final String flag;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return ExcludeSemantics(
+      child: Container(
+        width: 34,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? c.surface : c.surfaceElevated,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+              color: selected ? c.cta : c.strokeSoft,
+              width: selected ? 1.5 : 1),
+        ),
+        child: Text(flag,
+            style: const TextStyle(
+                fontSize: 22,
+                height: 1,
+                fontFamilyFallback: [
+                  'Apple Color Emoji',
+                  'Noto Color Emoji',
+                  'Segoe UI Emoji',
+                ])),
+      ),
+    );
+  }
+}
+
 /// Asks for a currency from the storable set, saying honestly why.
 class CurrencyChoiceSheet extends StatelessWidget {
   const CurrencyChoiceSheet({super.key, required this.country});
@@ -182,9 +219,8 @@ class _CountryPickerSheetState extends State<CountryPickerSheet> {
                         return ListTile(
                           key: ValueKey('country-${country.code}'),
                           selected: selected,
-                          leading: ExcludeSemantics(
-                              child: Text(country.flag,
-                                  style: const TextStyle(fontSize: 24))),
+                          leading: CountryFlagTile(
+                              flag: country.flag, selected: selected),
                           title: Text(country.nameIn(language),
                               style: AppTypography.bodyStrong(c.textPrimary)),
                           subtitle: Text(

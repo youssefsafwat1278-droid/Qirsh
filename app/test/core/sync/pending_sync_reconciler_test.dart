@@ -384,6 +384,11 @@ void main() {
       d = await AppDatabase.open(
           executor: NativeDatabase(file), keyStore: _MemoryKeyStore());
       addTearDown(d.close);
+      final label = await d.customSelect(
+          "SELECT raw_merchant, merchant_id FROM transactions WHERE id = 'income-sb';")
+          .getSingle();
+      expect(label.readNullable<String>('raw_merchant'), 'ACME');
+      expect(label.readNullable<String>('merchant_id'), isNull);
       expect(await st('income-sb'), 'synced');
     });
 

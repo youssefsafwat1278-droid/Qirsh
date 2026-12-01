@@ -1827,6 +1827,17 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  func testSavedCaptureNotificationPreferenceCanBeMutedAndRestored() {
+    SharedCaptureStore.setSavedCaptureNotificationsEnabled(true)
+    defer { SharedCaptureStore.setSavedCaptureNotificationsEnabled(true) }
+
+    XCTAssertTrue(SharedCaptureStore.savedCaptureNotificationsEnabled)
+    SharedCaptureStore.setSavedCaptureNotificationsEnabled(false)
+    XCTAssertFalse(SharedCaptureStore.savedCaptureNotificationsEnabled)
+    SharedCaptureStore.setSavedCaptureNotificationsEnabled(true)
+    XCTAssertTrue(SharedCaptureStore.savedCaptureNotificationsEnabled)
+  }
+
   func testCaptureDetailsPreferenceDefaultsOffAndMirrorsExplicitHide() {
     SharedCaptureStore.setHideCaptureDetails(false)
     defer { SharedCaptureStore.setHideCaptureDetails(false) }

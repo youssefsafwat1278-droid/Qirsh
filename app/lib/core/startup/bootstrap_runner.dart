@@ -9,7 +9,7 @@ import '../sync/sync_health.dart';
 import '../sync/outbox_failure.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory, File;
+import 'dart:io' show Directory, File, FileSystemException;
 
 import '../session/admission_authority.dart';
 import '../session/account_fence_authority.dart';
@@ -30,7 +30,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/catalog/seed_loader.dart';
 import '../../domain/entities/supporting_entities.dart';
-import '../../domain/usecases/user_settings_usecases.dart' show LoadUserSettingsUseCase;
+import '../../domain/usecases/user_settings_usecases.dart' show LoadNotificationPreferencesUseCase, LoadUserSettingsUseCase;
 import '../../data/db/app_database.dart';
 import '../../data/db/creation_policy.dart';
 import '../../data/db/database_access_broker.dart';
@@ -51,6 +51,7 @@ import '../auth/legacy_session_source.dart';
 import '../auth/refresh_transport.dart';
 import '../auth/session_files.dart';
 import '../auth/session_keychain.dart';
+import '../auth/session_record.dart' show RefreshOpState;
 import '../auth/session_store.dart';
 import '../../data/db/replica_location.dart';
 import 'package:path/path.dart' as p;
@@ -87,6 +88,12 @@ class BootstrapTimeoutException implements Exception {
   final String? lastStep;
   @override
   String toString() => 'BootstrapTimeoutException(lastStep: $lastStep)';
+}
+
+/// The returning account has a renewable session but bootstrap could not
+/// confirm it within the foreground wait.
+class BootstrapSessionRefreshPending implements Exception {
+  const BootstrapSessionRefreshPending();
 }
 
 /// C1: the database-access coordinator could not be created or proven. Startup
@@ -732,6 +739,12 @@ class BootstrapRunner {
             // Owner decision (2026-10-29): the session-only refresh, also
             // while Cloud is OFF (never any other egress).
             coord.routinePermitted = egressGate.permitsSessionRefresh;
+            final client = Supabase.instance.client;
+            coord.onCredentialRotated = (receipt) {
+              unawaited(const AuthStreamBoundary('routineRotation').run(() =>
+                  AppSession.instance.reconcileRoutineRotation(
+                      coord, client, receipt)));
+            };
             coord.ordinaryAdmissionHeld = () =>
                 AppSession.instance.status == SessionStatus.authenticated &&
                 !AppSession.instance.localReadEgressDenied;
@@ -957,6 +970,8 @@ class BootstrapRunner {
     // no deferred housekeeping, no telemetry.
     if (_headless) return database;
 
+    if (!launchBlocked && !localRead) await _restoreColdLaunchSession();
+
     if (initialCaptureTransactionId != null) {
       CaptureRuntime.instance
           .seedInitialConfirmation(initialCaptureTransactionId);
@@ -993,6 +1008,45 @@ class BootstrapRunner {
   bool _asrFirstFrame = false;
   String? _asrLocalReadOwner;
   _AsrLifecycleObserver? _asrLifecycle;
+
+  Future<void> _restoreColdLaunchSession() async {
+    final session = AppSession.instance;
+    final coordinator = AuthCoordinator.active;
+    final client = _authClient;
+    if (coordinator == null || client == null ||
+        session.status != SessionStatus.sessionExpired ||
+        !session.canRecoverRoutineExpiry(coordinator.store.committed?.owner)) {
+      return;
+    }
+
+    await _step('session_refresh', () async {
+      Future<void> refresh() async {
+        if (coordinator.refreshing) {
+          await coordinator.quiesced();
+        }
+        if (client.auth.currentSession?.isExpired != false ||
+            coordinator.automaticAdmissionDenial() == AuthCoordinator.custodySuccessor) {
+          final outcome = await coordinator.refreshIfDue();
+          if (outcome?.reason == 'busy') await coordinator.quiesced();
+        }
+        final record = coordinator.store.committed;
+        final owner = record?.owner;
+        if (owner != null) {
+          await session.reconcileRoutineExpiry(
+              coordinator, client, owner: owner, digest: record!.digest);
+        }
+      }
+
+      await refresh().timeout(const Duration(seconds: 5), onTimeout: () {});
+      final denial = coordinator.automaticAdmissionDenial();
+      if (session.status == SessionStatus.sessionExpired &&
+          session.canRecoverRoutineExpiry(coordinator.store.committed?.owner) &&
+          (denial == null || denial == AuthCoordinator.custodySuccessor) &&
+          coordinator.store.committed?.refreshOp?.state != RefreshOpState.exhausted) {
+        throw const BootstrapSessionRefreshPending();
+      }
+    });
+  }
 
   /// ASR (design v7.2 §8): one orchestrator per coordinator. Triggers: the
   /// first frame (above), every resume, and every transition into local read
@@ -1170,6 +1224,17 @@ class BootstrapRunner {
     );
 
     await _step('capture_registration', () async {
+      if (!_headless && uid != null) {
+        try {
+          final preferences = await LoadNotificationPreferencesUseCase(
+              DriftUserSettingsRepository(database)).call();
+          await NativeCaptureBridge.setSavedCaptureNotificationsEnabled(
+              preferences.captureLight);
+        } catch (_) {
+          // A notification preference or platform failure cannot block opening
+          // the account. Saving preferences retries the platform mirror.
+        }
+      }
       // New account scope (P4). ASR §11.2: the scope an ASR adoption opens is
       // that op's own transition, named by its admission authority.
       CloudEgressGate.instance.advanceEpoch(
@@ -1968,6 +2033,29 @@ class BootstrapRunner {
           .list()
           .any((e) => e is Directory && !p.basename(e.path).startsWith('_'));
     } catch (_) {
+      return null;
+    }
+  }
+
+  /// A container with only an empty replica directory is not evidence that
+  /// the user already completed the welcome flow. Keep this thinner check
+  /// separate from the conservative credential recovery probe above.
+  static Future<bool?> localPresentationDataPresent(String support) async {
+    try {
+      if (await File(p.join(support, ReplicaLocation.legacyDbFileName)).exists()) {
+        return true;
+      }
+      final replicas = Directory(p.join(support, 'replicas'));
+      if (!await replicas.exists()) return false;
+      await for (final entry in replicas.list(followLinks: false)) {
+        if (entry is Directory &&
+            !p.basename(entry.path).startsWith('_') &&
+            await File(p.join(entry.path, ReplicaStore.dbFileName)).exists()) {
+          return true;
+        }
+      }
+      return false;
+    } on FileSystemException {
       return null;
     }
   }

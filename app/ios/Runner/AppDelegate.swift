@@ -1036,6 +1036,11 @@ enum ApnsEnvironment {
           (call.arguments as? [String: Any])?["enabled"] as? Bool ?? false
         )
         result(nil)
+      case "setSavedCaptureNotificationsEnabled":
+        if let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool {
+          SharedCaptureStore.setSavedCaptureNotificationsEnabled(enabled)
+        }
+        result(nil)
       case "setHideCaptureDetails":
         SharedCaptureStore.setHideCaptureDetails(
           (call.arguments as? [String: Any])?["hide"] as? Bool ?? false

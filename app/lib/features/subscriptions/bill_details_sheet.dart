@@ -219,7 +219,12 @@ class _BillDetailsSheetState extends ConsumerState<BillDetailsSheet> {
                 ],
                 const SizedBox(height: AppSpacing.s4),
                 FilledButton.icon(
-                  onPressed: () => _showRecordPayment(
+                  onPressed: currentBill.status != BillStatus.active ||
+                          (isInstallment && currentBill.totalInstallments != null &&
+                              currentBill.paidCount != null &&
+                              currentBill.remainingInstallments == 0)
+                      ? null
+                      : () => _showRecordPayment(
                     context,
                     ref,
                     currentBill,
@@ -312,7 +317,14 @@ class _BillDetailsSheetState extends ConsumerState<BillDetailsSheet> {
                   )
                 else
                   for (final tx in suggestedTransactions.take(12))
-                    _BillTransactionRow(tx: tx),
+                    Row(children: [
+                      Expanded(child: _BillTransactionRow(tx: tx)),
+                      IconButton(
+                        tooltip: context.l10n.bdsLinkPayment,
+                        icon: const Icon(Icons.link),
+                        onPressed: () => _linkPayment(context, ref, currentBill, tx),
+                      ),
+                    ]),
               ],
             );
           },
@@ -321,13 +333,72 @@ class _BillDetailsSheetState extends ConsumerState<BillDetailsSheet> {
     );
   }
 
+  Future<void> _linkPayment(BuildContext context, WidgetRef ref, BillEntity bill,
+      TransactionEntity tx) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => GlassAlertDialog(
+        title: Text(context.l10n.bdsLinkPayment),
+        content: Text(bill.name),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.commonCancel)),
+          FilledButton(onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n.bdsLinkPayment)),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final repo = ref.read(billRepositoryProvider);
+    final txRepo = ref.read(transactionRepositoryProvider);
+    try {
+      await ref.read(appDatabaseProvider).transaction(() async {
+        final current = await repo.getById(bill.id);
+        final existing = await txRepo.getById(tx.id);
+        if (current == null || current.status != BillStatus.active ||
+            (current.type == BillType.installment && current.totalInstallments != null &&
+                current.paidCount != null && current.remainingInstallments == 0) ||
+            existing == null || !_matchesBill(existing, current) ||
+            existing.amountMoney.minorUnits <= 0) {
+          throw StateError('Payment is no longer eligible');
+        }
+        final period = _defaultPaymentPeriod(current,
+            history: await repo.getPayments(current.id));
+        await BillPaymentAttempt().submitAtomic(
+          buildPayment: (id, _) => BillPaymentEntity(
+            id: id, billId: current.id, amountMoney: existing.amountMoney,
+            currency: current.currency, periodStart: period.start,
+            periodEnd: period.end, paidAt: existing.occurredAt,
+            installmentIndex: period.installmentIndex, transactionId: existing.id,
+          ),
+          recordPayment: repo.recordPayment,
+        );
+      });
+      if (!context.mounted) return;
+      _refreshPayments(ref, bill.id);
+      AppToast.show(context, context.l10n.bdsPaymentRecorded);
+    } catch (_) {
+      if (context.mounted) AppToast.showError(context, context.l10n.bdsRecordFailed);
+    }
+  }
+
+  void _refreshPayments(WidgetRef ref, String billId) {
+    ref.invalidate(billPaymentsProvider(billId));
+    ref.invalidate(savedBillsProvider);
+    ref.invalidate(billsViewProvider);
+    ref.invalidate(dashboardDataProvider);
+  }
+
   Future<void> _showRecordPayment(
     BuildContext context,
     WidgetRef ref,
     BillEntity bill,
   ) async {
     final isInstallment = bill.type == BillType.installment;
-    final period = _defaultPaymentPeriod(bill);
+    final repo = ref.read(billRepositoryProvider);
+    final history = await repo.getPayments(bill.id);
+    if (!context.mounted) return;
+    final period = _defaultPaymentPeriod(bill, history: history);
     final remainingCount = bill.remainingInstallments;
     final remainingAmountMoney = bill.amountMoney * remainingCount;
     final canPayFull = isInstallment && remainingCount > 1;
@@ -360,7 +431,7 @@ class _BillDetailsSheetState extends ConsumerState<BillDetailsSheet> {
                       ? context.l10n.bdsPayAllRemaining(remainingCount)
                       : period.installmentIndex == null
                           ? context.l10n.bdsPaymentForPeriod(
-                        _shortDate(period.start), _shortDate(period.end))
+                        _shortDate(period.start), _shortDate(period.end.subtract(const Duration(days: 1))))
                           : context.l10n.bdsPaymentForInstalment(period.installmentIndex ?? 0,
                         _shortDate(period.start), _shortDate(period.end)),
                   style: AppTypography.caption(context.colors.textSecondary),
@@ -450,7 +521,7 @@ class _BillDetailsSheetState extends ConsumerState<BillDetailsSheet> {
                           errorMessage = null;
                         });
                         try {
-                          await attempt.submit(
+                          await attempt.submitAtomic(
                             buildPayment: (requestId, paidAt) =>
                                 BillPaymentEntity(
                               id: requestId,
@@ -467,34 +538,46 @@ class _BillDetailsSheetState extends ConsumerState<BillDetailsSheet> {
                                   ? null
                                   : noteController.text.trim(),
                             ),
-                            createTransaction: (payment) =>
-                                ref.read(saveManualTransactionUseCaseProvider)(
-                              amount: payment.amountMoney,
-                              currency: payment.currency,
-                              type: TransactionTypeEntity.payment,
-                              occurredAt: payment.paidAt,
-                              categoryKey: Categories.subscriptions.key,
-                              merchant: bill.name,
-                              note: payment.note ??
+                            recordPayment: (payment) async {
+                              final saveTransaction =
+                                  ref.read(saveManualTransactionUseCaseProvider);
+                              final billRepo = ref.read(billRepositoryProvider);
+                              final note = payment.note ??
                                   (isInstallment
                                       ? context.l10n.bdsInstalmentNamed(bill.name)
-                                      : context.l10n.bdsSubscriptionNamed(bill.name)),
-                              accountId: bill.accountId,
-                            ),
-                            recordPayment: (payment) => ref
-                                .read(billRepositoryProvider)
-                                .recordPayment(payment),
+                                      : context.l10n.bdsSubscriptionNamed(bill.name));
+                              await ref.read(appDatabaseProvider).transaction(() async {
+                                final current = await billRepo.getById(bill.id);
+                                if (current == null ||
+                                    current.nextDueDate != bill.nextDueDate ||
+                                    current.paidCount != bill.paidCount ||
+                                    current.amountMoney != bill.amountMoney ||
+                                    current.status != BillStatus.active) {
+                                  throw StateError('Bill changed before payment');
+                                }
+                                final transaction = await saveTransaction(
+                                  amount: payment.amountMoney,
+                                  currency: payment.currency,
+                                  type: TransactionTypeEntity.payment,
+                                  occurredAt: payment.paidAt,
+                                  categoryKey: Categories.subscriptions.key,
+                                  merchant: bill.name,
+                                  note: note,
+                                  accountId: bill.accountId,
+                                );
+                                await billRepo.recordPayment(
+                                    payment.copyWith(transactionId: transaction.id));
+                              });
+                            },
                           );
                           if (context.mounted) Navigator.of(context).pop(true);
                         } catch (error) {
                           if (!context.mounted) return;
                           setDialogState(() {
                             busy = false;
-                            errorMessage = !attempt.hasTransaction
-                                ? error is RepoException
-                                    ? repoErrorMessage(context, error)
-                                    : context.l10n.bdsRecordFailed
-                                : context.l10n.bdsSavedButNotLinked;
+                            errorMessage = error is RepoException
+                                ? repoErrorMessage(context, error)
+                                : context.l10n.bdsRecordFailed;
                           });
                         }
                       },
@@ -516,11 +599,8 @@ class _BillDetailsSheetState extends ConsumerState<BillDetailsSheet> {
       ),
     );
     if (recorded != true) return;
-    ref.invalidate(billPaymentsProvider(bill.id));
-    ref.invalidate(savedBillsProvider);
-    ref.invalidate(billsViewProvider);
-    ref.invalidate(dashboardDataProvider);
     if (!context.mounted) return;
+    _refreshPayments(ref, bill.id);
     AppToast.show(context, context.l10n.bdsPaymentRecorded);
   }
 
@@ -617,15 +697,13 @@ class _BillPaymentRow extends ConsumerWidget {
     );
     if (confirmed != true) return;
     try {
-      final transactionRepository = ref.read(transactionRepositoryProvider);
       final billRepository = ref.read(billRepositoryProvider);
       await ref.read(appDatabaseProvider).transaction(() async {
         if (payment.transactionId != null) {
-          await transactionRepository.deleteTransaction(
-            payment.transactionId!,
-          );
+          await billRepository.deletePaymentForTransaction(payment.transactionId!);
+        } else {
+          await billRepository.deletePayment(payment.id);
         }
-        await billRepository.deletePayment(payment.id);
       });
     } on RepoException catch (error) {
       if (!context.mounted) return;
@@ -801,9 +879,7 @@ bool _matchesBill(TransactionEntity tx, BillEntity bill) {
       tx.type == TransactionTypeEntity.withdrawal;
   if (!isExpense) return false;
   if (bill.accountId != null && tx.accountId != bill.accountId) return false;
-  if (bill.accountId == null &&
-      tx.accountId == null &&
-      tx.currency.toUpperCase() != bill.currency.toUpperCase()) {
+  if (tx.amountMoney.currency != bill.amountMoney.currency) {
     return false;
   }
   if (bill.merchantId != null && tx.merchantId == bill.merchantId) return true;
@@ -811,8 +887,7 @@ bool _matchesBill(TransactionEntity tx, BillEntity bill) {
   final name = _searchKey(bill.name);
   final lender = _searchKey(bill.lenderName ?? '');
   if (merchant.isEmpty) return false;
-  return merchant.contains(name) ||
-      name.contains(merchant) ||
+  return (name.isNotEmpty && (merchant.contains(name) || name.contains(merchant))) ||
       (lender.isNotEmpty &&
           (merchant.contains(lender) || lender.contains(merchant)));
 }
@@ -832,7 +907,21 @@ class _PaymentPeriod {
   final int? installmentIndex;
 }
 
-_PaymentPeriod _defaultPaymentPeriod(BillEntity bill) {
+_PaymentPeriod _defaultPaymentPeriod(BillEntity bill,
+    {required List<BillPaymentEntity> history}) {
+  if (bill.type == BillType.subscription) {
+    final due = bill.nextDueDate.toLocal();
+    // Follow settled cycles back to their original calendar-day anchor.
+    var anchor = due;
+    for (final payment in history) {
+      if (payment.periodEnd.isAtSameMomentAs(anchor) &&
+          payment.periodStart.isBefore(anchor)) {
+        anchor = payment.periodStart.toLocal();
+      }
+    }
+    return _PaymentPeriod(start: due,
+        end: bill.renewalAfter(due, anchorDay: anchor.day));
+  }
   final now = DateTime.now();
   final local = DateTime(now.year, now.month, now.day);
   final DateTime start;
@@ -852,11 +941,15 @@ _PaymentPeriod _defaultPaymentPeriod(BillEntity bill) {
       start = local;
       end = local.add(Duration(days: (bill.customIntervalDays ?? 1) - 1));
   }
-  final nextInstallment = bill.type == BillType.installment
-      ? ((bill.paidCount ?? 0) + 1)
-          .clamp(1, bill.totalInstallments ?? 9999)
-          .toInt()
-      : null;
+  final paidIndexes = history.map((payment) => payment.installmentIndex).toSet();
+  final total = bill.totalInstallments ?? 9999;
+  var nextInstallment = 1;
+  var previouslyPaid = (bill.paidCount ?? 0) - history.length;
+  while (nextInstallment < total &&
+      (paidIndexes.contains(nextInstallment) || previouslyPaid > 0)) {
+    if (!paidIndexes.contains(nextInstallment)) previouslyPaid--;
+    nextInstallment++;
+  }
   return _PaymentPeriod(
     start: start,
     end: end,
@@ -902,7 +995,10 @@ Color _statusColor(BuildContext context, BillEntity bill) {
 }
 
 String _dueLabel(BuildContext context, DateTime dueDate) {
-  final daysLeft = dueDate.difference(DateTime.now()).inDays;
+  final due = dueDate.toLocal();
+  final now = DateTime.now();
+  final daysLeft = DateTime.utc(due.year, due.month, due.day)
+      .difference(DateTime.utc(now.year, now.month, now.day)).inDays;
   if (daysLeft < 0) return context.l10n.txnOverdueDays(daysLeft.abs());
   if (daysLeft == 0) return context.l10n.txnDueToday;
   return context.l10n.txnInDays(daysLeft);

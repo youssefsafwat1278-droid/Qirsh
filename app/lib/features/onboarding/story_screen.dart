@@ -21,9 +21,8 @@ const _accentBlue = AppBrandBlue.pale;
 
 /// First-launch cinematic story shown before the brand and mandatory auth.
 ///
-/// Two pages in a [PageView], both on the same flat navy background as the
-/// native launch screen with a small fixed logo up top — no photographic
-/// artwork. Page 1 ([_PromisePage]) types out a scrollable run of promise
+/// Two pages in a [PageView], with the original logo and blue artwork.
+/// Page 1 ([_PromisePage]) types out a scrollable run of promise
 /// copy; page 2 ([_StoryPage]) does the same with a shorter run. Every word
 /// on screen — titles, supporting copy, Skip, and the CTAs — is live,
 /// localized Flutter text (`context.l10n`), so it stays accessible,
@@ -191,6 +190,91 @@ class _StoryPageData {
   final String semanticLabel;
 }
 
+/// Static scenery, separate from the existing word reveal and coin motion.
+class _StoryBackdrop extends StatelessWidget {
+  const _StoryBackdrop({this.secondPage = false});
+
+  final bool secondPage;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                const Color(0xFF031642),
+                secondPage ? const Color(0xFF112D71) : _onboardingBlue,
+                const Color(0xFF031334),
+              ],
+              stops: const [0, .54, 1],
+            ),
+          ),
+        ),
+        PositionedDirectional(
+          end: -width * .42,
+          bottom: -width * .35,
+          child: SizedBox.square(
+            dimension: width * 1.38,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0x339DB9FF)),
+                gradient: RadialGradient(
+                  colors: [
+                    secondPage
+                        ? const Color(0x604A86FF)
+                        : const Color(0x503767FF),
+                    const Color(0x003767FF),
+                  ],
+                  stops: const [.14, 1],
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(25),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0x249DB9FF)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StoryHighlight extends StatelessWidget {
+  const _StoryHighlight({required this.emphasized, required this.child});
+
+  final bool emphasized;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!emphasized) return child;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xCC102C69),
+        border: Border.all(color: const Color(0x559DB9FF)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: child,
+      ),
+    );
+  }
+}
+
 class _StoryHeader extends StatelessWidget {
   const _StoryHeader({
     this.onBack,
@@ -224,7 +308,7 @@ class _StoryHeader extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(2),
                     child: SizedBox(
-                      height: 3,
+                      height: 4,
                       child: Stack(
                         children: [
                           ColoredBox(
@@ -380,7 +464,7 @@ class _PromisePageState extends State<_PromisePage> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: _onboardingBlue),
+        const _StoryBackdrop(),
         const Positioned.fill(child: CoinRain()),
         // DIRECTIONAL, not absolute. The illustration belongs on the side the
         // text does NOT start from: in Arabic the copy is right-aligned and the
@@ -447,13 +531,15 @@ class _PromisePageState extends State<_PromisePage> {
                           for (var i = 0; i < visibleCount; i++) ...[
                             if (i > 0)
                               SizedBox(height: gaps[i - 1] * fontScale),
-                            WordRevealText(
-                              blocks[i].text,
-                              style: blocks[i].style,
-                              textAlign: TextAlign.start,
-                              hapticPerWord: true,
-                              onComplete: () => _advance(blocks.length),
-                            ),
+                            _StoryHighlight(
+                                emphasized: i == 2,
+                                child: WordRevealText(
+                                  blocks[i].text,
+                                  style: blocks[i].style,
+                                  textAlign: TextAlign.start,
+                                  hapticPerWord: true,
+                                  onComplete: () => _advance(blocks.length),
+                                )),
                           ],
                         ],
                       ),
@@ -605,7 +691,7 @@ class _StoryPageState extends State<_StoryPage> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: _onboardingBlue),
+        const _StoryBackdrop(secondPage: true),
         const Positioned.fill(child: CoinRain()),
         SafeArea(
           minimum: const EdgeInsets.only(top: AppSpacing.s10 + AppSpacing.s2),
@@ -628,13 +714,15 @@ class _StoryPageState extends State<_StoryPage> {
                     children: [
                       for (var i = 0; i < visibleCount; i++) ...[
                         if (i > 0) SizedBox(height: gaps[i - 1] * fontScale),
-                        WordRevealText(
-                          blocks[i].text,
-                          style: blocks[i].style,
-                          textAlign: TextAlign.start,
-                          hapticPerWord: true,
-                          onComplete: () => _advance(blocks.length),
-                        ),
+                        _StoryHighlight(
+                            emphasized: i == 2,
+                            child: WordRevealText(
+                              blocks[i].text,
+                              style: blocks[i].style,
+                              textAlign: TextAlign.start,
+                              hapticPerWord: true,
+                              onComplete: () => _advance(blocks.length),
+                            )),
                       ],
                     ],
                   ),

@@ -2628,6 +2628,16 @@ class NativeCaptureBridge {
     }
   }
 
+  static Future<void> setSavedCaptureNotificationsEnabled(bool enabled) async {
+    if (!_hasNativeQueue) return;
+    try {
+      await _channel.invokeMethod<void>(
+          'setSavedCaptureNotificationsEnabled', {'enabled': enabled});
+    } on MissingPluginException {
+      // Non-iOS hosts have no independent Shortcuts notification producer.
+    }
+  }
+
   /// Mirrors the user's "hide lock-screen content" preference for the App
   /// Intent, which builds capture banners without Flutter. Best-effort.
   static Future<void> setHideCaptureDetails(bool hide) async {

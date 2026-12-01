@@ -64,6 +64,59 @@ void main() {
 
   Future<int> paidCount() async => (await repo.getById('bill'))!.paidCount ?? 0;
 
+  test('one full payoff settles all installments and can be unlinked', () async {
+    final bill = (await repo.getById('bill'))!;
+    final payment = BillPaymentEntity(
+      id: 'all', billId: bill.id, amountMoney: bill.amountMoney * 6,
+      currency: bill.currency, periodStart: bill.nextDueDate,
+      periodEnd: bill.renewalAfter(bill.nextDueDate), paidAt: bill.nextDueDate,
+      installmentIndex: 6, transactionId: 'bank',
+    );
+    await repo.recordPayment(payment);
+    await repo.recordPayment(payment);
+    expect((await repo.getById(bill.id))!.remainingInstallments, 0);
+    expect(await repo.getPayments(bill.id), hasLength(6));
+    await repo.deletePaymentForTransaction('bank');
+    expect((await repo.getById(bill.id))!.remainingInstallments, 6);
+  });
+
+  test('payoff and unlink preserve installments entered before tracking', () async {
+    final bill = await repo.save((await repo.getById('bill'))!.copyWith(paidCount: 2));
+    await repo.recordPayment(BillPaymentEntity(
+      id: 'all', billId: bill.id, amountMoney: bill.amountMoney * 4,
+      currency: bill.currency, periodStart: bill.nextDueDate,
+      periodEnd: bill.renewalAfter(bill.nextDueDate), paidAt: bill.nextDueDate,
+      installmentIndex: 6, transactionId: 'bank',
+    ));
+    expect((await repo.getById(bill.id))!.remainingInstallments, 0);
+    expect(await repo.getPayments(bill.id), hasLength(4));
+    await repo.deletePaymentForTransaction('bank');
+    expect((await repo.getById(bill.id))!.paidCount, 2);
+  });
+
+  test('late payment settles the selected cycle and deletion reopens it', () async {
+    final due = DateTime(2026, 1, 31);
+    final bill = await repo.save((await repo.getById('bill'))!
+        .copyWith(type: BillType.subscription, nextDueDate: due));
+    final next = bill.renewalAfter(due);
+    expect(next, DateTime(2026, 2, 28));
+    expect(bill.renewalAfter(next, anchorDay: 31), DateTime(2026, 3, 31));
+    final payment = BillPaymentEntity(
+      id: 'jan', billId: bill.id, amountMoney: bill.amountMoney,
+      currency: bill.currency, periodStart: due, periodEnd: next,
+      paidAt: DateTime(2026, 2, 4), transactionId: 'bank',
+    );
+    await repo.recordPayment(payment);
+    expect((await repo.getById(bill.id))!.nextDueDate.toLocal(), next);
+    await expectLater(repo.recordPayment(BillPaymentEntity(
+      id: 'duplicate', billId: bill.id, amountMoney: bill.amountMoney,
+      currency: bill.currency, periodStart: due, periodEnd: next,
+      paidAt: payment.paidAt, transactionId: 'bank',
+    )), throwsStateError);
+    await repo.deletePaymentForTransaction('bank');
+    expect((await repo.getById(bill.id))!.nextDueDate.toLocal(), due);
+  });
+
   test('paying installments 1 and 3 → count 2, not 3', () async {
     await pay(id: 'p1', index: 1);
     await pay(id: 'p3', index: 3);

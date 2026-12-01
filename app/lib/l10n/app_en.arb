@@ -2362,6 +2362,7 @@
   "bdsOptionalNote": "Optional note",
   "bdsRecordFailed": "The payment could not be recorded right now. Please try again.",
   "bdsSavedButNotLinked": "The transaction was saved but the payment could not be linked. Try again — it will not be duplicated.",
+  "bdsLinkPayment": "Link existing transaction",
   "bdsRecord": "Record",
   "bdsPaymentRecorded": "The payment was recorded and added to your transactions.",
   "bdsDeleteBillTitle": "Delete this bill?",

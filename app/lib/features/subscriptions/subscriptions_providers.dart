@@ -52,6 +52,7 @@ final billPaymentsProvider =
 /// الاشتراكات المكتشفة تلقائياً من المعاملات (مقترحات).
 final subscriptionsProvider =
     FutureProvider<List<RecurringCandidate>>((ref) async {
+  ref.watch(dbRevisionProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
   final selectedAccountId = ref.watch(activeAccountIdProvider);
   final selectedAccount = selectedAccountId == null

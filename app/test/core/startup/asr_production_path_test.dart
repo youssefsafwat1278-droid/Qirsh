@@ -26,6 +26,7 @@ import 'package:money_companion/core/session/app_session.dart';
 import 'package:money_companion/core/session/local_read_authority.dart';
 import 'package:money_companion/core/startup/automatic_session_recovery.dart';
 import 'package:money_companion/core/startup/bootstrap_runner.dart';
+import 'package:money_companion/data/db/database_access_broker.dart';
 import 'package:money_companion/data/repositories/drift_user_settings_repository.dart';
 import 'package:money_companion/domain/entities/supporting_entities.dart';
 import 'package:money_companion/features/capture/services/native_capture_bridge.dart';
@@ -371,9 +372,9 @@ void main() {
           lifeEpoch: 1);
   }
 
-  /// The coordinated session record of [_uid], committed with an access token
-  /// that expired [expiredAgo] seconds ago (the device was offline).
-  Future<void> commitExpiredRecord({int expiredAgo = 600}) async {
+  /// Commits a coordinated session record for [_uid]
+  /// with expiry relative to the current SDK wall clock.
+  Future<void> commitSessionRecord({required int expiresIn}) async {
     final store = newStore();
     await store.load();
     final r = SessionRecord(
@@ -384,11 +385,14 @@ void main() {
       kind: RecordKind.session,
       owner: _uid,
       session: canonicalSession(sessionJson(
-          uid: _uid, exp: _now() - expiredAgo, refreshToken: 'refresh-1')),
+          uid: _uid, exp: _now() + expiresIn, refreshToken: 'refresh-1')),
       admission: AdmissionDisposition.ordinary,
     );
     expect(await store.write(r), WriteOutcome.committed);
   }
+
+  Future<void> commitExpiredRecord({int expiredAgo = 600}) =>
+      commitSessionRecord(expiresIn: -expiredAgo);
 
   /// Process 2: a NEW process over the durable state (fresh gate, native
   /// counters kept by the sim), the real coordinated bootstrap.
@@ -1015,6 +1019,379 @@ void main() {
     print('PROBE ${diag()}\n${AuthDiagnostics.entries.value.join('\n')}');
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  Future<void> stopProcess(BootstrapRunner runner) async {
+    AutomaticSessionRecovery.active?.dispose();
+    AutomaticSessionRecovery.active = null;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    // Process death closes handles; it does not perform a sign-out/registry lock.
+    await session.debugLocalReadIdle;
+    await runner.accountScope.detach();
+    await session.debugResetAuthBinding();
+    runner.accountScope.dispose();
+    runners.remove(runner);
+    for (final c in coordinators) {
+      c.dispose();
+    }
+    coordinators.clear();
+    AuthCoordinator.active = null;
+    if (Supabase.instance.isInitialized) await Supabase.instance.dispose();
+    session.debugResetAdmissionState();
+    session.configureRemoveData(null);
+    session.configureAccountScope(null);
+    session.configureLocalRead(null);
+    DatabaseAccessBroker.debugResetForTest();
+  }
+
+  FutureOr<String?> redirectFrom(String path) {
+    final state = GoRouterState(appRouter.configuration,
+        uri: Uri.parse(path), matchedLocation: path, fullPath: path,
+        pathParameters: const {}, pageKey: ValueKey(path));
+    return appRouter.configuration.topRedirect(_RedirectContext(), state);
+  }
+
+  for (final cloudOn in [false, true]) {
+    test('two opens: warm routine refresh and fresh relaunch (Cloud ON=$cloudOn)', () async {
+      if (cloudOn) {
+        await accountWithCloudOnThenKill();
+      } else {
+        await accountWithCloudOffThenKill();
+      }
+      // Within the routine refresh window, but still a valid SDK session.
+      await commitSessionRecord(expiresIn: 80);
+      final reply = Completer<void>();
+      script.hold = reply;
+      final first = await bootProcess();
+      await session.markWelcomeManifestoSeen();
+      final originalReplica = await replicaId(first);
+      final decisions = <Future<String?>>[];
+      void observe() => decisions.add(Future.value(redirectFrom('/')));
+      final refresh = Listenable.merge([session,
+        AutomaticSessionRecovery.restoringSession,
+        AutomaticSessionRecovery.recoveryTimedOut]);
+      refresh.addListener(observe);
+      try {
+        expect(session.status, SessionStatus.authenticated);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final warm = session.revalidateForShell(Supabase.instance.client);
+        await until(() => script.sends == 1, what: 'routine request');
+        observe();
+        expect(await redirectFrom('/onboarding/auth'), '/');
+        if (!cloudOn) {
+          // Cross the shell's five-second wait while the old token is valid.
+          expect(await warm.timeout(const Duration(seconds: 8)), isTrue);
+          observe();
+        }
+        reply.complete();
+        expect(await warm, isTrue);
+        final coord = AuthCoordinator.active!;
+        await until(() => coord.store.committed?.sdkSession?.refreshToken == 'refresh-2',
+            what: 'routine commit');
+        // Relaunch from the durable commit. SDK installation is a separate step.
+        observe();
+        expect(await Future.wait(decisions),
+            everyElement(isNull), reason: 'no redirect away from Home on resume');
+      } finally {
+        refresh.removeListener(observe);
+        if (!reply.isCompleted) reply.complete();
+      }
+
+      await stopProcess(first);
+      final second = await bootProcess();
+      await resume();
+      expect(session.status, SessionStatus.authenticated);
+      expect(Supabase.instance.client.auth.currentSession!.refreshToken, 'refresh-2');
+      expect(await redirectFrom('/'), isNull);
+      expect(await redirectFrom('/onboarding/auth'), '/');
+      expect(second.accountScope.current!.isLocalRead, isFalse);
+      expect(await replicaId(second), originalReplica);
+      expect(script.sends, 1, reason: 'relaunch used the persisted session');
+      expect(signIns, isEmpty);
+    });
+  }
+
+  test('two opens: SDK expiry during a delayed routine refresh',
+      () async {
+    await accountWithCloudOffThenKill();
+    // GoTrue regards an access token as expired 30 seconds before exp.
+    await commitSessionRecord(expiresIn: 44);
+    final reply = Completer<void>();
+    script.hold = reply;
+    final first = await bootProcess();
+    await session.markWelcomeManifestoSeen();
+    expect(session.status, SessionStatus.authenticated);
+    final decisions = <Future<String?>>[];
+    void observe() => decisions.add(Future.value(redirectFrom('/')));
+    final refresh = Listenable.merge([
+      session,
+      AutomaticSessionRecovery.restoringSession,
+      AutomaticSessionRecovery.recoveryTimedOut,
+    ]);
+    refresh.addListener(observe);
+    try {
+      final client = Supabase.instance.client;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await until(() => client.auth.currentSession!.isExpired,
+          timeout: const Duration(seconds: 20), what: 'SDK expiry');
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final warm = session.revalidateForShell(client);
+      await until(() => script.sends > 0, what: 'refresh request');
+      await warm.timeout(const Duration(seconds: 8));
+      observe();
+      reply.complete();
+      await until(
+          () => AuthCoordinator.active!.store.committed?.sdkSession?.refreshToken ==
+              'refresh-2',
+          what: 'durable refresh');
+      observe();
+    } finally {
+      refresh.removeListener(observe);
+      if (!reply.isCompleted) reply.complete();
+    }
+    await stopProcess(first);
+    final second = await bootProcess();
+    await resume();
+    expect(session.status, SessionStatus.authenticated);
+    expect(second.accountScope.activeUid, _uid);
+    expect(await redirectFrom('/'), isNull);
+    expect(signIns, isEmpty);
+    expect(await Future.wait(decisions), isNot(contains('/onboarding/auth')),
+        reason: 'a recoverable expiry must not ask for interactive sign-in');
+  }, timeout: const Timeout(Duration(minutes: 1)));
+
+  for (final replyBeforeShellFinishes in [false, true]) {
+    test('ordinary refresh without an offline grant: '
+        'reply before shell finishes=$replyBeforeShellFinishes', () async {
+      await accountWithCloudOffThenKill();
+      storage.data.remove(SecureLocalReadStore.storageKey);
+      await commitSessionRecord(expiresIn: 44);
+      final reply = Completer<void>();
+      script.hold = reply;
+      final first = await bootProcess();
+      await session.markWelcomeManifestoSeen();
+      final client = Supabase.instance.client;
+      expect(session.status, SessionStatus.authenticated);
+      final reportExpiry = session.captureAuthRequiredFailure(client);
+      try {
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await until(() => client.auth.currentSession!.isExpired,
+            timeout: const Duration(seconds: 20), what: 'SDK expiry');
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final warm = session.revalidateForShell(client);
+        await until(() => script.sends == 1, what: 'routine refresh');
+        if (replyBeforeShellFinishes) {
+          // Simulate a repository reporting expiry while the shell still waits.
+          await reportExpiry();
+        } else {
+          expect(await warm, isFalse);
+        }
+        await session.debugLocalReadIdle;
+        expect(await redirectFrom('/'), '/onboarding/auth');
+        reply.complete();
+        await warm;
+        final coord = AuthCoordinator.active!;
+        await until(
+            () => coord.store.committed?.sdkSession?.refreshToken == 'refresh-2' &&
+                coord.sdkDigest == coord.store.committed!.digest,
+            what: 'refreshed credential installed');
+        expect(client.auth.currentSession!.isExpired, isFalse);
+        await until(() => session.status == SessionStatus.authenticated,
+            what: 'ordinary rotation reconciles the returning account');
+        expect(await redirectFrom('/onboarding/auth'), '/');
+      } finally {
+        if (!reply.isCompleted) reply.complete();
+      }
+      await stopProcess(first);
+      final second = await bootProcess();
+      await resume();
+      expect(session.status, SessionStatus.authenticated);
+      expect(await redirectFrom('/'), isNull);
+      expect(second.accountScope.activeUid, _uid);
+      expect(second.accountScope.current!.isLocalRead, isFalse);
+      expect(script.sends, 1);
+      expect(signIns, isEmpty);
+    }, timeout: const Timeout(Duration(minutes: 1)));
+  }
+
+  test('a delayed routine rotation cannot undo a later session loss', () async {
+    await accountWithCloudOffThenKill();
+    storage.data.remove(SecureLocalReadStore.storageKey);
+    await commitSessionRecord(expiresIn: 44);
+    final reply = Completer<void>();
+    script.hold = reply;
+    await bootProcess();
+    final client = Supabase.instance.client;
+    final coord = AuthCoordinator.active!;
+    final installed = Completer<RefreshReceipt>();
+    coord.onCredentialRotated = installed.complete;
+    try {
+      await until(() => client.auth.currentSession!.isExpired,
+          timeout: const Duration(seconds: 20), what: 'SDK expiry');
+      await session.revalidateSupabaseSessionOnResume(client);
+      await session.debugLocalReadIdle;
+      expect(session.status, SessionStatus.sessionExpired);
+      reply.complete();
+      final receipt = await installed.future.timeout(const Duration(seconds: 10));
+      await session.handleAuthRequiredFailure();
+      await session.reconcileRoutineRotation(coord, client, receipt);
+      expect(session.status, SessionStatus.sessionExpired);
+      expect(await redirectFrom('/'), '/onboarding/auth');
+    } finally {
+      if (!reply.isCompleted) reply.complete();
+    }
+  });
+
+  test('expiry reported before shell resume: fast scheduled refresh and relaunch',
+      () async {
+    await accountWithCloudOffThenKill();
+    storage.data.remove(SecureLocalReadStore.storageKey);
+    // Outside the 90-second scheduler lead; no startup refresh is due.
+    await commitSessionRecord(expiresIn: 100);
+    final first = await bootProcess();
+    await session.markWelcomeManifestoSeen();
+    final client = Supabase.instance.client;
+    final coord = AuthCoordinator.active!;
+    expect(session.status, SessionStatus.authenticated);
+    final reportExpiry = session.captureAuthRequiredFailure(client);
+    // Simulate the background process not getting its timer until foreground.
+    coord.setSchedulerEnabled(false);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await until(() => client.auth.currentSession!.isExpired,
+        timeout: const Duration(seconds: 85), what: 'background SDK expiry');
+    expect(script.sends, 0);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    script.latency = const Duration(milliseconds: 700);
+    coord.setSchedulerEnabled(true);
+    await reportExpiry();
+    await session.debugLocalReadIdle;
+    expect(await redirectFrom('/'), '/onboarding/auth');
+    expect(await session.revalidateForShell(client), isFalse);
+    await until(
+        () => coord.store.committed?.sdkSession?.refreshToken == 'refresh-2' &&
+            coord.sdkDigest == coord.store.committed!.digest,
+        what: 'routine refresh installed');
+    expect(client.auth.currentSession!.isExpired, isFalse);
+    await until(() => session.status == SessionStatus.authenticated,
+        what: 'warm session re-admitted without relaunch');
+    expect(await redirectFrom('/onboarding/auth'), '/');
+
+    await stopProcess(first);
+    final second = await bootProcess();
+    await resume();
+    expect(await redirectFrom('/'), isNull);
+    expect(session.status, SessionStatus.authenticated);
+    expect(second.accountScope.activeUid, _uid);
+    expect(script.sends, 1);
+    expect(signIns, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  for (final cloudOn in [false, true]) {
+    test('cold expired session waits for renewal before publishing Home (Cloud ON=$cloudOn)',
+        () async {
+      if (cloudOn) {
+        await accountWithCloudOnThenKill();
+      } else {
+        await accountWithCloudOffThenKill();
+      }
+      storage.data.remove(SecureLocalReadStore.storageKey);
+      await commitExpiredRecord();
+      final reply = Completer<void>();
+      script.hold = reply;
+      var bootstrapReturned = false;
+      final boot = bootProcess().then((runner) {
+        bootstrapReturned = true;
+        return runner;
+      });
+      try {
+        await until(() => script.sends == 1, what: 'cold-start refresh request');
+        expect(session.status, SessionStatus.sessionExpired);
+        expect(bootstrapReturned, isFalse);
+        reply.complete();
+        final runner = await boot;
+        expect(session.status, SessionStatus.authenticated);
+        expect(await redirectFrom('/'), isNull);
+        expect(await redirectFrom('/onboarding/auth'), '/');
+        expect(runner.accountScope.activeUid, _uid);
+        expect(script.sends, 1);
+        expect(signIns, isEmpty);
+      } finally {
+        if (!reply.isCompleted) reply.complete();
+      }
+    });
+  }
+
+  test('cold expired session returns a retryable startup error while offline',
+      () async {
+    await accountWithCloudOffThenKill();
+    storage.data.remove(SecureLocalReadStore.storageKey);
+    await commitExpiredRecord();
+    script.offline = true;
+    await expectLater(bootProcess(), throwsA(isA<BootstrapSessionRefreshPending>()));
+    expect(session.status, SessionStatus.sessionExpired);
+    expect(script.sends, 0);
+    script.offline = false;
+    await runners.last.run();
+    expect(session.status, SessionStatus.authenticated);
+    expect(await redirectFrom('/'), isNull);
+    expect(signIns, isEmpty);
+  });
+
+  test('cold expired session can recover after the startup wait expires',
+      () async {
+    await accountWithCloudOffThenKill();
+    storage.data.remove(SecureLocalReadStore.storageKey);
+    await commitExpiredRecord();
+    final reply = Completer<void>();
+    script.hold = reply;
+    try {
+      await expectLater(bootProcess(), throwsA(isA<BootstrapSessionRefreshPending>()));
+      expect(script.sends, 1);
+      expect(session.status, SessionStatus.sessionExpired);
+      reply.complete();
+      await until(() => session.status == SessionStatus.authenticated,
+          what: 'late refresh restores the account');
+      await runners.last.run();
+      expect(await redirectFrom('/'), isNull);
+      expect(script.sends, 1);
+      expect(signIns, isEmpty);
+    } finally {
+      if (!reply.isCompleted) reply.complete();
+    }
+  });
+
+  test('cold expired session with rejected credentials requires account sign-in',
+      () async {
+    await accountWithCloudOffThenKill();
+    storage.data.remove(SecureLocalReadStore.storageKey);
+    await commitExpiredRecord();
+    script.result = () => const RefreshHttpResult(
+        statusCode: 400, json: {'error_code': 'refresh_token_not_found'},
+        isRedirect: false);
+    await bootProcess();
+    expect(session.status, SessionStatus.sessionExpired);
+    expect(await redirectFrom('/'), '/onboarding/auth');
+  });
+
+  test('two opens: completed sign-out requires account sign-in after relaunch',
+      () async {
+    await accountWithCloudOffThenKill();
+    await commitSessionRecord(expiresIn: 3600);
+    final first = await bootProcess();
+    await session.markWelcomeManifestoSeen();
+    expect(session.status, SessionStatus.authenticated);
+    await session.signOut();
+    await AuthCoordinator.logout(Supabase.instance.client.auth);
+    expect(await redirectFrom('/'), '/onboarding/auth');
+    await stopProcess(first);
+
+    final second = await bootProcess();
+    expect(second.accountScope.activeUid, isNull);
+    expect(await redirectFrom('/'), '/onboarding/auth');
+    expect(await redirectFrom('/onboarding/auth'), isNull);
+    expect(script.sends, 0);
+    expect(signIns, isEmpty);
+  });
+
   test('a second cold recovery preserves the grant and restores the same replica', () async {
     AuthDiagnostics.debugReset();
     await accountWithCloudOffThenKill();
@@ -1026,24 +1403,7 @@ void main() {
     await resume();
     expect(AutomaticSessionRecovery.active!.lastStop, 'recovered');
     // The process dies (as the tear-down models it); the token expires.
-    AutomaticSessionRecovery.active?.dispose();
-    AutomaticSessionRecovery.active = null;
-    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    // Process death closes handles; it does not perform a sign-out/registry lock.
-    await r1.accountScope.detach();
-    await session.debugResetAuthBinding();
-    r1.accountScope.dispose();
-    runners.remove(r1);
-    for (final c in coordinators) {
-      c.dispose();
-    }
-    coordinators.clear();
-    AuthCoordinator.active = null;
-    if (Supabase.instance.isInitialized) await Supabase.instance.dispose();
-    session.debugResetAdmissionState();
-    session.configureRemoveData(null);
-    session.configureAccountScope(null);
-    session.configureLocalRead(null);
+    await stopProcess(r1);
     final store = newStore();
     await store.load();
     final c = store.committed!;

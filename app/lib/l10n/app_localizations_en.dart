@@ -4627,6 +4627,9 @@ class AppL10nEn extends AppL10n {
       'The transaction was saved but the payment could not be linked. Try again — it will not be duplicated.';
 
   @override
+  String get bdsLinkPayment => 'Link existing transaction';
+
+  @override
   String get bdsRecord => 'Record';
 
   @override

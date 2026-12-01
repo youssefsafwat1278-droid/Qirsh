@@ -67,6 +67,13 @@ void main() {
   RecurringCandidate byName(List<RecurringCandidate> cs, String name) =>
       cs.firstWhere((c) => c.name == name);
 
+  test('same-price purchases ten months apart are not a monthly subscription', () async {
+    await merchant('shop', 'TEST-SHOP');
+    await pay('shop', 5000, 'EGP', '01');
+    await pay('shop', 5000, 'EGP', '11');
+    expect(await repo.recurringCandidates(), isEmpty);
+  });
+
   test('exact average estimate — 0/2/3-decimal currencies, exact minor', () async {
     await merchant('m-jpy', 'JPY-SUB');
     await pay('m-jpy', 700, 'JPY', '01');

@@ -664,6 +664,7 @@ class LedgerSyncService implements LedgerPullAdapter {
 
     await _transactionRepository.saveTransaction(
       transaction: entity,
+      restoreIncomeLabel: true,
       // Server stores the stable category KEY; saveTransaction resolves it
       // back to the local category id, so a pulled row keeps its category.
       categoryKey: row['category_id'] as String?,

@@ -168,6 +168,7 @@ class _StartupAppState extends State<StartupApp> {
   void initState() {
     super.initState();
     _runner = widget.runner ?? BootstrapRunner();
+    AppSession.instance.addListener(_onStartupSessionChanged);
     AutomaticSessionRecovery.recoveryTimedOut.addListener(_onAccountScopeChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _attempt();
@@ -195,9 +196,20 @@ class _StartupAppState extends State<StartupApp> {
     if (mounted) setState(() {});
   }
 
+  void _onStartupSessionChanged() {
+    if (_error is BootstrapSessionRefreshPending &&
+        AppSession.instance.status != SessionStatus.sessionExpired) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _error is BootstrapSessionRefreshPending) _attempt();
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+  }
+
   @override
   void dispose() {
     _accountScope?.removeListener(_onAccountScopeChanged);
+    AppSession.instance.removeListener(_onStartupSessionChanged);
     AutomaticSessionRecovery.recoveryTimedOut.removeListener(_onAccountScopeChanged);
     _clearDeferredRetry();
     super.dispose();
@@ -235,7 +247,7 @@ class _StartupAppState extends State<StartupApp> {
         final presentation = InstallPresentationStore(
             File('${support.path}/qirsh_install_presentation_v1.json'));
         await presentation.prepare(
-          hasExistingData: () => BootstrapRunner.localInstallDataPresent(support.path),
+          hasExistingData: () => BootstrapRunner.localPresentationDataPresent(support.path),
           resetPresentation: () async {
             await AppSession.instance.resetInstallPresentation();
             await LockPromptLanguage.set('en');

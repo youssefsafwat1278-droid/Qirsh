@@ -106,6 +106,8 @@ class SubscriptionsScreen extends ConsumerWidget {
             final suggestions = [
               for (final item in suggestionsAsync.valueOrNull ??
                   const <RecurringCandidate>[])
+                if (!subs.any((bill) => bill.merchantId == item.merchantId &&
+                    bill.amountMoney.currency == item.currency))
                 BillSuggestion(
                   merchantId: item.merchantId,
                   name: item.name,

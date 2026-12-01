@@ -8,6 +8,16 @@ import 'package:money_companion/domain/services/notification_planner.dart';
 void main() {
   const planner = NotificationPlanner();
 
+  test('paused and cancelled bills do not schedule reminders', () {
+    final bill = BillEntity(id: 'demo', name: 'Demo', amountMoney: Money(1200, 'EGP'),
+      currency: 'EGP', type: BillType.subscription, frequency: BillFrequency.monthly,
+      status: BillStatus.paused, nextDueDate: DateTime(2026, 11, 25),
+      reminderOn: true, isConfirmed: true, createdAt: DateTime(2026, 1));
+    expect(planner.planBillReminders(preferences: const NotificationPreferences(),
+      bills: [bill, bill.copyWith(id: 'cancelled', status: BillStatus.cancelled)],
+      nowRiyadh: DateTime(2026, 11, 20)), isEmpty);
+  });
+
   test('weekly report is scheduled on Saturday at 09:00 Riyadh', () {
     final planned = planner.planWeeklyReport(
       preferences: const NotificationPreferences(),

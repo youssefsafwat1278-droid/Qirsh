@@ -4664,6 +4664,9 @@ class AppL10nAr extends AppL10n {
       'تم حفظ العملية، لكن تعذّر ربط الدفعة. أعد المحاولة ولن تتكرر العملية.';
 
   @override
+  String get bdsLinkPayment => 'ربط عملية موجودة';
+
+  @override
   String get bdsRecord => 'تسجيل';
 
   @override

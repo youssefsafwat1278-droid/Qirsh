@@ -46,6 +46,7 @@ final ValueNotifier<bool> localFinancialUiUsable = ValueNotifier<bool>(false);
 /// coin at the same size (118pt / 118dp) centred on [AppBrandBlue.deep], so the
 /// first Flutter frame is identical to what the OS showed before it.
 const double kBootCoinSize = 118;
+const _bootCoin = AssetImage(AppAssets.qirshCoin);
 
 // Motion timings, from the approved launch mock-up (`.boot.play` keyframes).
 const Duration _flipDelay = Duration(milliseconds: 120);
@@ -84,8 +85,7 @@ abstract final class _BootClock {
 
   static Duration begin() {
     final continuing = mounted > 0 ||
-        (sinceLastUnmount.isRunning &&
-            sinceLastUnmount.elapsed < _handoffGap);
+        (sinceLastUnmount.isRunning && sinceLastUnmount.elapsed < _handoffGap);
     mounted++;
     if (!continuing) {
       // Later loading sessions in the same process start after the motion:
@@ -181,9 +181,8 @@ class _AppBootLoaderRevealState extends State<AppBootLoaderReveal>
       final ring = _BootClock.ringOn &&
           (last is AppBootLoader || (last is BootCoinStage && last.ring));
       final total = ring ? _ringComplete + _exitLength : _exitLength;
-      _ringPhase = ring
-          ? _ringComplete.inMicroseconds / total.inMicroseconds
-          : 0;
+      _ringPhase =
+          ring ? _ringComplete.inMicroseconds / total.inMicroseconds : 0;
       _exit.duration = total;
       _exiting = true;
       final run = ++_exitRun;
@@ -292,9 +291,8 @@ class _BootLoaderViewState extends State<_BootLoaderView>
     if (binding.firstFrameRasterized) return;
     binding.deferFirstFrame();
     _holdingFirstFrame = true;
-    final stream = const AssetImage(AppAssets.qirshCoinGold).resolve(
-        createLocalImageConfiguration(context,
-            size: const Size.square(kBootCoinSize)));
+    final stream = _bootCoin.resolve(createLocalImageConfiguration(context,
+        size: const Size.square(kBootCoinSize)));
     final listener = ImageStreamListener((_, __) => _releaseFirstFrame(),
         onError: (_, __) => _releaseFirstFrame());
     _firstFrameStream = stream;
@@ -510,15 +508,23 @@ class _CoinBox extends StatelessWidget {
                         // farthest corner: √2 × half the side.
                         radius: 0.7071,
                         colors: [
-                          Color(0x6BE4BA41),
-                          Color(0x1FE4BA41),
-                          Color(0x00E4BA41),
+                          Color(0xA03071FF),
+                          Color(0x383D82FF),
+                          Color(0x003D82FF),
                         ],
                         stops: [0, 0.38, 0.66],
                       ),
                     ),
                   ),
                 ),
+              ),
+            ),
+          if (glowOpacity > 0)
+            Opacity(
+              opacity: glowOpacity,
+              child: const CustomPaint(
+                size: Size.square(_glowSize),
+                painter: _HaloPainter(),
               ),
             ),
           if (ringOpacity > 0)
@@ -536,7 +542,7 @@ class _CoinBox extends StatelessWidget {
               ..rotateY(turn * math.pi / 180)
               ..scaleByDouble(scale, scale, 1, 1),
             child: const Image(
-              image: AssetImage(AppAssets.qirshCoinGold),
+              image: _bootCoin,
               width: kBootCoinSize,
               height: kBootCoinSize,
               filterQuality: FilterQuality.high,
@@ -547,8 +553,7 @@ class _CoinBox extends StatelessWidget {
             ClipOval(
               child: CustomPaint(
                 size: const Size.square(kBootCoinSize),
-                painter:
-                    _SweepPainter(Curves.easeInOut.transform(sweep)),
+                painter: _SweepPainter(Curves.easeInOut.transform(sweep)),
               ),
             ),
         ],
@@ -557,7 +562,27 @@ class _CoinBox extends StatelessWidget {
   }
 }
 
-/// A thin gold comet: transparent tail, bright head, on a faint track.
+/// The two stationary rings frame the coin as the blue light blooms.
+class _HaloPainter extends CustomPainter {
+  const _HaloPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawCircle(center, size.shortestSide * .40,
+        paint..color = const Color(0x527BAAFF));
+    canvas.drawCircle(center, size.shortestSide * .47,
+        paint..color = const Color(0x2A7BAAFF));
+  }
+
+  @override
+  bool shouldRepaint(_HaloPainter oldDelegate) => false;
+}
+
+/// A thin blue comet: transparent tail, bright head, on a faint track.
 /// [fill] 0 → 1 completes it into a solid ring.
 class _RingPainter extends CustomPainter {
   const _RingPainter({required this.spin, required this.fill});
@@ -565,7 +590,7 @@ class _RingPainter extends CustomPainter {
   final double spin;
   final double fill;
 
-  static const Color _head = AppBrandAccent.goldLit;
+  static const Color _head = AppBrandBlue.pale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -579,8 +604,8 @@ class _RingPainter extends CustomPainter {
         ..strokeWidth = 2
         ..color = Colors.white.withValues(alpha: 0.07),
     );
-    final tail = Color.lerp(
-        AppBrandAccent.gold.withValues(alpha: 0), _head, fill)!;
+    final tail =
+        Color.lerp(AppBrandBlue.bright.withValues(alpha: 0), _head, fill)!;
     final rect = Rect.fromCircle(center: center, radius: outer);
     canvas.drawCircle(
       center,
@@ -598,8 +623,7 @@ class _RingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.spin != spin || old.fill != fill;
+  bool shouldRepaint(_RingPainter old) => old.spin != spin || old.fill != fill;
 }
 
 /// One skewed band of light crossing the coin face, left to right.
@@ -612,8 +636,7 @@ class _SweepPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width * 0.38;
     final left = size.width * (-0.6 + 1.85 * t);
-    final band = Rect.fromLTWH(
-        left, -size.height * 0.2, w, size.height * 1.4);
+    final band = Rect.fromLTWH(left, -size.height * 0.2, w, size.height * 1.4);
     canvas.save();
     canvas.translate(band.center.dx, band.center.dy);
     canvas.skew(math.tan(-12 * math.pi / 180), 0);
@@ -623,11 +646,11 @@ class _SweepPainter extends CustomPainter {
       Paint()
         ..shader = const LinearGradient(
           colors: [
-            Color(0x00FFFADC),
-            Color(0x00FFFADC),
-            Color(0xD9FFFADC),
-            Color(0x00FFFADC),
-            Color(0x00FFFADC),
+            Color(0x00DCEAFF),
+            Color(0x00DCEAFF),
+            Color(0xD9DCEAFF),
+            Color(0x00DCEAFF),
+            Color(0x00DCEAFF),
           ],
           stops: [0, 0.2, 0.5, 0.8, 1],
         ).createShader(band),

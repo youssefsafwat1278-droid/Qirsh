@@ -9,6 +9,7 @@ class InstallPresentationStore {
   final File file;
   bool requiresSetup = false;
   bool languageChosen = false;
+  bool? welcomeSeen;
 
   Future<void> prepare({
     required Future<bool?> Function() hasExistingData,
@@ -25,12 +26,15 @@ class InstallPresentationStore {
       }
       requiresSetup = state['requiresSetup'] as bool;
       languageChosen = state['languageChosen'] == true || !requiresSetup;
+      final savedWelcome = state['welcomeSeen'];
+      welcomeSeen = savedWelcome is bool ? savedWelcome : null;
       resetPending = state['resetPending'] as bool;
     } else {
       final existing = await hasExistingData();
       if (existing == null) throw StateError('install_presentation_unknown');
       requiresSetup = !existing;
       languageChosen = existing;
+      welcomeSeen = existing ? null : false;
       resetPending = !existing;
       await _write(resetPending: resetPending);
     }
@@ -67,6 +71,23 @@ class InstallPresentationStore {
     languageChosen = true;
   }
 
+  Future<void> markWelcomeSeen() async {
+    await _write(resetPending: false, seenWelcome: true);
+    welcomeSeen = true;
+  }
+
+  Future<void> restartOnboarding() async {
+    await _write(
+      resetPending: false,
+      setupRequired: true,
+      chosenLanguage: false,
+      seenWelcome: false,
+    );
+    requiresSetup = true;
+    languageChosen = false;
+    welcomeSeen = false;
+  }
+
   Future<void> completeSetup() async {
     await _write(resetPending: false, setupRequired: false);
     requiresSetup = false;
@@ -75,13 +96,15 @@ class InstallPresentationStore {
   Future<void> _write(
       {required bool resetPending,
       bool? setupRequired,
-      bool? chosenLanguage}) async {
+      bool? chosenLanguage,
+      bool? seenWelcome}) async {
     await file.parent.create(recursive: true);
     final contents = jsonEncode({
       'version': 1,
       'requiresSetup': setupRequired ?? requiresSetup,
       'resetPending': resetPending,
       'languageChosen': chosenLanguage ?? languageChosen,
+      'welcomeSeen': seenWelcome ?? welcomeSeen,
     });
     final pending = File('${file.path}.tmp');
     await pending.writeAsString(contents, flush: true);

@@ -31,17 +31,23 @@ class BillFormSheet extends ConsumerStatefulWidget {
     this.bill,
     this.initialType,
     this.initialName,
+    this.initialAmount,
+    this.initialMerchantId,
   });
 
   final BillEntity? bill;
   final BillType? initialType;
   final String? initialName;
+  final Money? initialAmount;
+  final String? initialMerchantId;
 
   static Future<void> show(
     BuildContext context, {
     BillEntity? bill,
     BillType? initialType,
     String? initialName,
+    Money? initialAmount,
+    String? initialMerchantId,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -52,6 +58,8 @@ class BillFormSheet extends ConsumerStatefulWidget {
         bill: bill,
         initialType: initialType,
         initialName: initialName,
+        initialAmount: initialAmount,
+        initialMerchantId: initialMerchantId,
       )),
     );
   }
@@ -161,7 +169,7 @@ class _BillFormSheetState extends ConsumerState<BillFormSheet> {
     // currencies (KWD/BHD/OMR), and `_save()` parses this text straight back
     // into Money — so a 12.345 KWD bill grew by 0.005 on every edit.
     _amountController = TextEditingController(
-        text: bill == null ? '' : bill.amountMoney.toDecimalString());
+        text: (bill?.amountMoney ?? widget.initialAmount)?.toDecimalString() ?? '');
     _customDaysController =
         TextEditingController(text: bill?.customIntervalDays?.toString() ?? '');
     _totalInstController =
@@ -179,7 +187,7 @@ class _BillFormSheetState extends ConsumerState<BillFormSheet> {
             : '');
     _type = bill?.type ?? widget.initialType ?? BillType.subscription;
     _frequency = bill?.frequency ?? BillFrequency.monthly;
-    _currency = bill?.currency ?? 'SAR';
+    _currency = bill?.currency ?? widget.initialAmount?.currency ?? 'SAR';
     _accountId = bill?.accountId;
     _nextDueDate =
         bill?.nextDueDate ?? DateTime.now().add(const Duration(days: 7));
@@ -196,7 +204,7 @@ class _BillFormSheetState extends ConsumerState<BillFormSheet> {
         if (!mounted || account == null || _accountId != null) return;
         setState(() {
           _accountId = account.id;
-          _currency = account.currency;
+          if (widget.initialAmount == null) _currency = account.currency;
         });
       });
     }
@@ -307,7 +315,7 @@ class _BillFormSheetState extends ConsumerState<BillFormSheet> {
         isConfirmed: _isConfirmed,
         customIntervalDays: customDays,
         createdAt: widget.bill?.createdAt ?? now,
-        merchantId: widget.bill?.merchantId,
+        merchantId: widget.bill?.merchantId ?? widget.initialMerchantId,
         status: _status,
         manualPaidMoney: manualPaidMoney,
         totalInstallments: _type == BillType.installment

@@ -7711,6 +7711,12 @@ abstract class AppL10n {
   /// **'تم حفظ العملية، لكن تعذّر ربط الدفعة. أعد المحاولة ولن تتكرر العملية.'**
   String get bdsSavedButNotLinked;
 
+  /// No description provided for @bdsLinkPayment.
+  ///
+  /// In ar, this message translates to:
+  /// **'ربط عملية موجودة'**
+  String get bdsLinkPayment;
+
   /// No description provided for @bdsRecord.
   ///
   /// In ar, this message translates to:

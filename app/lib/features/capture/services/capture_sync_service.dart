@@ -503,6 +503,7 @@ class CaptureSyncService {
         // The app-wide client is built without the user's preference: without
         // this the server's push is always the generic «سُجّلت» alert.
         notificationDetails: !preferences.hideLockScreenContent,
+        muteSavedCapture: !preferences.captureLight,
       ));
     } on CaptureBackendException catch (e) {
       // §4.8 / G1: a 409 (`capture_owner_mismatch`, `capture_owner_conflict`,

@@ -119,6 +119,24 @@ void main() {
             .getSingle())
         .data;
 
+    test('a pulled income keeps its source label through startup', () async {
+      remote.rows = [
+        _serverRow(
+          id: 'named-income',
+          updatedAt: '2026-01-02T10:00:00.000Z',
+          merchant: 'إيداع',
+          categoryKey: 'income',
+          transactionType: 'income',
+        ),
+      ];
+      await pull();
+      await db.debugReinitialize();
+      final row = await local('named-income');
+      expect(row['raw_merchant'], 'إيداع');
+      expect(row['merchant_id'], isNull);
+      expect(row['category_key'], 'income');
+    });
+
     test('a new pulled row takes the server provenance (or unknown)', () async {
       remote.rows = [
         _serverRow(

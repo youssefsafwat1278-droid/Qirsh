@@ -113,10 +113,29 @@ class BillEntity {
   final String? lenderName;
   final double? interestRate;
 
+  DateTime renewalAfter(DateTime due, {int? anchorDay}) {
+    DateTime calendarDate(int year, int month, int day) => due.isUtc
+        ? DateTime.utc(year, month, day, due.hour, due.minute)
+        : DateTime(year, month, day, due.hour, due.minute);
+    switch (frequency) {
+      case BillFrequency.weekly:
+      case BillFrequency.custom:
+        final days = frequency == BillFrequency.weekly
+            ? 7
+            : (customIntervalDays ?? 30).clamp(1, 36500);
+        return calendarDate(due.year, due.month, due.day + days);
+      case BillFrequency.monthly:
+      case BillFrequency.yearly:
+        final month = due.month + (frequency == BillFrequency.monthly ? 1 : 12);
+        final lastDay = DateTime.utc(due.year, month + 1, 0).day;
+        return calendarDate(due.year, month, (anchorDay ?? due.day).clamp(1, lastDay));
+    }
+  }
+
   // derived helpers
   int get remainingInstallments =>
-      (totalInstallments != null && paidCount != null)
-          ? (totalInstallments! - paidCount!).clamp(0, totalInstallments!)
+      (totalInstallments != null && totalInstallments! > 0)
+          ? (totalInstallments! - (paidCount ?? 0)).clamp(0, totalInstallments!)
           : 0;
 
   double get installmentProgress =>

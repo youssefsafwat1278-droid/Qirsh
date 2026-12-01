@@ -55,6 +55,7 @@ export type { ParsedCapture };
 export type CaptureStatus = 'processed' | 'needs_review' | 'duplicate' | 'rejected';
 type NotificationPayload = {
   localDelivery?: boolean;
+  muteSavedCapture?: boolean;
   pushAlert?: { title: string; body: string };
   pushLanguage?: 'ar' | 'en';
   title: string;
@@ -77,7 +78,7 @@ type NotificationPayload = {
 type ShownCapture = ParsedCapture & { ruleCategory?: string };
 
 const CAPTURE_RATE_LIMIT_PER_DAY = 300;
-const LEASE_SECONDS = 60; // above the AI time per message: 3.5 s (rule path, parse.ts), AI_TOTAL_BUDGET_MS 38 s (AI-primary)
+const LEASE_SECONDS = 60; // above the AI time per message: 3.5 s (rule path, parse.ts), AI_TOTAL_BUDGET_MS 40 s (AI-primary)
 // Waits before re-trying capture_ai_dispatch after a transient 55P03 (0.75 s in all).
 const DISPATCH_BUSY_RETRY_MS = [250, 500];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -232,6 +233,7 @@ export async function handleProcessIosSms(
   const aiPrimary = body.analysis_mode === AI_PRIMARY_MODE;
   const backgroundRequested = aiPrimary && body.backgroundAnalysis === true;
   const responseV2 = v2 || backgroundRequested;
+  const muteSavedCapture = body.muteSavedCapture === true;
   const claimRes = await rpc('capture_claim', {
     p_install_id_hash: auth.installIdHash,
     p_install_id: installId,
@@ -258,7 +260,7 @@ export async function handleProcessIosSms(
     case 'in_progress':
       return pending(responseV2, 'in_progress', cid);
     case 'replay':
-      return await replayResponse(supabase, auth.installIdHash, payloadId, claim, responseV2, cid);
+      return await replayResponse(supabase, auth.installIdHash, payloadId, claim, responseV2, cid, muteSavedCapture);
     case 'claimed':
       break;
     default:
@@ -497,6 +499,9 @@ export async function handleProcessIosSms(
       : buildNotification(status, shown, sender, receivedAt, tzOffsetMinutes, locale, captureOutcome);
     notification.pushLanguage = locale.toLowerCase().startsWith('ar') ? 'ar' : 'en';
     if (body.localNotification === true && !background) notification.localDelivery = true;
+    if (muteSavedCapture && notification.type === 'new_transaction') {
+      notification.muteSavedCapture = true;
+    }
     if (analysisState) {
       // The detailed alert only when the user did not hide details; the
       // stored state words the generic one (capturePushContent).
@@ -624,6 +629,7 @@ async function replayResponse(
   claim: Json,
   v2: boolean,
   cid: string,
+  muteSavedCapture: boolean,
 ): Promise<Response> {
   const row = (claim.row ?? {}) as Json;
   switch (row.state) {
@@ -640,7 +646,10 @@ async function replayResponse(
   const parsed = (row.parsed ?? {}) as ParsedCapture;
   const push = claim.push as PushInfo | null | undefined;
   if (!pushSent && push && notification?.title && notification?.body) {
-    pushSent = await sendFinalizedPush(supabase, installIdHash, payloadId, push, notification, parsed);
+    const delivery = muteSavedCapture && notification.type === 'new_transaction'
+      ? { ...notification, muteSavedCapture: true }
+      : notification;
+    pushSent = await sendFinalizedPush(supabase, installIdHash, payloadId, push, delivery, parsed);
   }
   console.log(JSON.stringify({ event: 'capture_idempotent_replay', pushSent }));
   return json({
@@ -1112,10 +1121,12 @@ async function sendFinalizedPush(
   // The capturing intent owns the banner, including when Flutter is closed.
   // Persisted in notification JSON so idempotent replay cannot send a late
   // generic push or enqueue a retry over the detailed local notification.
-  if (notification.localDelivery === true) {
+  const muted = notification.muteSavedCapture === true;
+  if (muted || notification.localDelivery === true) {
     await markApnsLogFailed(supabase, push.notification_log_id, {
-      errorCode: 'native_notification_owner',
-      errorReason: 'Capture banner is delivered locally by the intent',
+      errorCode: muted ? 'capture_notification_disabled' : 'native_notification_owner',
+      errorReason: muted ? 'Saved capture alerts are disabled on this device'
+        : 'Capture banner is delivered locally by the intent',
       retryCount: 0,
     });
     return false;

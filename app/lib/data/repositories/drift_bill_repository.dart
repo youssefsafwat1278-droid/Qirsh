@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/utils/id_generator.dart';
 import '../../domain/entities/bill_entity.dart';
+import '../../domain/finance/money.dart';
 import '../../domain/repositories/bill_repository.dart';
 import '../../features/planning_sync/services/planning_outbox_queue.dart';
 import '../db/app_database.dart';
@@ -263,6 +264,79 @@ class DriftBillRepository implements BillRepository {
   @override
   Future<BillPaymentEntity> recordPayment(BillPaymentEntity payment) async {
     return _db.transaction(() async {
+      final bill = await getById(payment.billId);
+      if (bill == null) {
+        throw StateError('Payment does not match the bill');
+      }
+      final history = await getPayments(bill.id);
+      if (history.any((entry) => entry.id == payment.id)) {
+        return history.firstWhere((entry) => entry.id == payment.id);
+      }
+      final transactionId = payment.transactionId;
+      if (transactionId != null) {
+        final existing = await _db.customSelect(
+          'SELECT id FROM bill_payments WHERE transaction_id = ? AND deleted_at IS NULL LIMIT 1;',
+          variables: [Variable.withString(transactionId)],
+        ).getSingleOrNull();
+        if (existing != null) throw StateError('Transaction is already linked');
+      }
+      final baseline = _manualInstallments(bill, history);
+      final remaining = bill.remainingInstallments;
+      final total = bill.totalInstallments;
+      final payoff = bill.type == BillType.installment &&
+          total != null &&
+          remaining > 1 &&
+          payment.installmentIndex == total &&
+          payment.amountMoney == bill.amountMoney * remaining;
+      if (payoff) {
+        final settled = history
+            .where((entry) => entry.currency == bill.currency)
+            .map((entry) => entry.installmentIndex).toSet();
+        final open = [for (var i = 1; i <= total; i++) if (!settled.contains(i)) i];
+        // Older bills can have manually recorded progress with no ledger rows.
+        if (open.length < remaining) {
+          throw StateError('Installment progress changed before payoff');
+        }
+        final indexes = open.skip(open.length - remaining);
+        for (final (offset, index) in indexes.indexed) {
+          await _insertPayment(BillPaymentEntity(
+            id: offset == 0 ? payment.id : IdGenerator.next(),
+            billId: bill.id,
+            amountMoney: bill.amountMoney,
+            currency: bill.currency,
+            periodStart: payment.periodStart,
+            periodEnd: payment.periodEnd,
+            paidAt: payment.paidAt,
+            installmentIndex: index,
+            transactionId: transactionId,
+            note: payment.note,
+          ));
+        }
+      } else {
+        await _insertPayment(payment);
+      }
+      await _recomputeInstallmentPaidCount(bill.id, baseline);
+      if (bill.type == BillType.subscription &&
+          payment.currency == bill.currency &&
+          payment.periodEnd.isAfter(payment.periodStart) &&
+          bill.status == BillStatus.active &&
+          payment.periodStart.isAtSameMomentAs(bill.nextDueDate)) {
+        final paidInCycle = Money.sum([
+          payment.amountMoney,
+          ...history.where((entry) => entry.currency == bill.currency && entry.periodStart.isAtSameMomentAs(bill.nextDueDate))
+              .map((entry) => entry.amountMoney),
+        ], bill.currency);
+        if (paidInCycle.compareTo(bill.amountMoney) >= 0) {
+          await save(bill.copyWith(nextDueDate: payment.periodEnd));
+        }
+      }
+      return payoff
+          ? (await getPayments(bill.id)).firstWhere((entry) => entry.id == payment.id)
+          : payment;
+    });
+  }
+
+  Future<void> _insertPayment(BillPaymentEntity payment) async {
       await _db.customInsert(
         '''
         INSERT INTO bill_payments(
@@ -292,16 +366,10 @@ class DriftBillRepository implements BillRepository {
         ],
       );
 
-      await _recomputeInstallmentPaidCount(payment.billId);
-
-      final rows = await getPayments(payment.billId);
-      final saved = rows.firstWhere((item) => item.id == payment.id);
       await _outboxQueue?.enqueueBillPayment(
         PlanningSyncOperation.create,
-        saved,
+        payment,
       );
-      return saved;
-    });
   }
 
   @override
@@ -364,9 +432,16 @@ class DriftBillRepository implements BillRepository {
 
       final billIds = rows
           .map((row) => row.read<String>('bill_id'))
-          .toList(growable: false);
+          .toSet();
       if (billIds.isEmpty) return const [];
       final payments = rows.map(_paymentFromRow).toList(growable: false);
+      final baselines = <String, int>{};
+      for (final billId in billIds) {
+        final bill = await getById(billId);
+        if (bill != null) {
+          baselines[billId] = _manualInstallments(bill, await getPayments(billId));
+        }
+      }
       final paymentIds =
           payments.map((item) => item.id).toList(growable: false);
 
@@ -388,10 +463,11 @@ class DriftBillRepository implements BillRepository {
       }
 
       for (final billId in billIds) {
-        await _recomputeInstallmentPaidCount(billId);
+        await _recomputeInstallmentPaidCount(billId, baselines[billId] ?? 0);
+        await _reopenSubscriptionCycle(billId, payments);
       }
 
-      return billIds;
+      return billIds.toList(growable: false);
     });
   }
 
@@ -399,10 +475,14 @@ class DriftBillRepository implements BillRepository {
   Future<void> deletePayment(String paymentId) async {
     await _db.transaction(() async {
       final row = await _db.customSelect(
-        'SELECT * FROM bill_payments WHERE id = ? LIMIT 1;',
+        'SELECT * FROM bill_payments WHERE id = ? AND deleted_at IS NULL LIMIT 1;',
         variables: [Variable.withString(paymentId)],
       ).getSingleOrNull();
-      final payment = row == null ? null : _paymentFromRow(row);
+      if (row == null) return;
+      final payment = _paymentFromRow(row);
+      final bill = await getById(payment.billId);
+      final baseline = bill == null ? 0 :
+          _manualInstallments(bill, await getPayments(bill.id));
       await _db.customUpdate(
         'UPDATE bill_payments SET deleted_at = ? WHERE id = ?;',
         variables: [
@@ -410,54 +490,65 @@ class DriftBillRepository implements BillRepository {
           Variable.withString(paymentId),
         ],
       );
-      if (payment != null) {
-        await _outboxQueue?.enqueueBillPayment(
-          PlanningSyncOperation.delete,
-          payment,
-        );
-        await _recomputeInstallmentPaidCount(payment.billId);
-      }
+      await _outboxQueue?.enqueueBillPayment(PlanningSyncOperation.delete, payment);
+      await _recomputeInstallmentPaidCount(payment.billId, baseline);
+      await _reopenSubscriptionCycle(payment.billId, [payment]);
     });
   }
 
-  /// MALI-074n — the authoritative installment paid count: the number of
-  /// DISTINCT settled installments in the ledger, for the bill's own currency,
-  /// derived from `bill_payments` (never `MAX(installment_index)`, which
-  /// fabricated 1..N from a single high index, and never a monotonic running
-  /// counter). Duplicate-index rows collapse to one; deleted / foreign-currency
-  /// payments never count; out-of-order indexes are safe (paying installment 5
-  /// alone = 1). Called after every settle/delete so `paid_count` always mirrors
-  /// the ledger.
-  Future<void> _recomputeInstallmentPaidCount(String billId) async {
+  Future<void> _reopenSubscriptionCycle(
+      String billId, List<BillPaymentEntity> removed) async {
+    final bill = await getById(billId);
+    if (bill == null || bill.type != BillType.subscription) return;
+    final history = await getPayments(billId);
+    for (final payment in removed) {
+      if (payment.billId != billId ||
+          !payment.periodEnd.isAtSameMomentAs(bill.nextDueDate)) {
+        continue;
+      }
+      final stillPaid = Money.sum(history
+          .where((entry) => entry.currency == bill.currency && entry.periodStart.isAtSameMomentAs(payment.periodStart))
+          .map((entry) => entry.amountMoney), bill.currency);
+      if (stillPaid.compareTo(bill.amountMoney) < 0) {
+        await save(bill.copyWith(nextDueDate: payment.periodStart));
+      }
+      break;
+    }
+  }
+
+  int _ledgerInstallments(BillEntity bill, Iterable<BillPaymentEntity> history) {
+    final indexes = <int>{};
+    var unnumbered = 0;
+    for (final payment in history) {
+      if (payment.amountMoney.currency != bill.amountMoney.currency) continue;
+      final index = payment.installmentIndex;
+      if (index == null) {
+        unnumbered++;
+      } else {
+        indexes.add(index);
+      }
+    }
+    return indexes.length + unnumbered;
+  }
+
+  int _manualInstallments(BillEntity bill, List<BillPaymentEntity> history) {
+    final manual = (bill.paidCount ?? 0) - _ledgerInstallments(bill, history);
+    return manual < 0 ? 0 : manual;
+  }
+
+  Future<void> _recomputeInstallmentPaidCount(String billId, int baseline) async {
     final bill = await getById(billId);
     if (bill == null || bill.type != BillType.installment) return;
-    final row = await _db.customSelect(
-      '''
-        SELECT
-          (SELECT COUNT(DISTINCT installment_index) FROM bill_payments
-             WHERE bill_id = ? AND deleted_at IS NULL
-               AND installment_index IS NOT NULL
-               AND UPPER(currency) = UPPER(?))
-          +
-          (SELECT COUNT(*) FROM bill_payments
-             WHERE bill_id = ? AND deleted_at IS NULL
-               AND installment_index IS NULL
-               AND UPPER(currency) = UPPER(?)) AS paid;
-      ''',
-      variables: [
-        Variable.withString(billId),
-        Variable.withString(bill.currency),
-        Variable.withString(billId),
-        Variable.withString(bill.currency),
-      ],
-    ).getSingle();
-    var paid = row.read<int>('paid');
+    var paid = baseline + _ledgerInstallments(bill, await getPayments(billId));
     final total = bill.totalInstallments;
     if (total != null) paid = paid.clamp(0, total).toInt();
+    if (paid == bill.paidCount) return;
     await _db.customUpdate(
       "UPDATE subscriptions SET paid_count = ? WHERE id = ? AND type = 'installment';",
       variables: [Variable.withInt(paid), Variable.withString(billId)],
     );
+    await _outboxQueue?.enqueueSubscription(
+        PlanningSyncOperation.update, bill.copyWith(paidCount: paid));
   }
 
   BillEntity _fromRow(QueryRow row) {

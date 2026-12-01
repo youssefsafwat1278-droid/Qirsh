@@ -8,8 +8,10 @@ import '../../core/privacy/gated_url_launcher.dart';
 import '../../core/theme/widgets/app_toast.dart';
 import '../../core/theme/app_assets.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_typography.dart';
 import '../../core/utils/l10n_ext.dart';
 import '../capture/services/native_capture_bridge.dart';
+import 'widgets/qirsh_blue.dart';
 
 const qirshShortcutInstallUrl =
     'https://www.icloud.com/shortcuts/55c2b08ad6a94b11b34e328fadf22a20';
@@ -24,6 +26,9 @@ Uri qirshShortcutTestUrl({String name = qirshTemplateShortcutName}) =>
       'text': qirshShortcutProbe
     });
 
+/// The currency group Qirsh SR is listed in, beside the Saudi keywords.
+const qirshSrCurrency = 'SAR';
+
 /// An additional shared shortcut, independent of bank keyword automations.
 class QirshSrShortcutTile extends StatelessWidget {
   const QirshSrShortcutTile({super.key, this.openUrl});
@@ -31,9 +36,19 @@ class QirshSrShortcutTile extends StatelessWidget {
   final Future<bool> Function(Uri)? openUrl;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
+  Widget build(BuildContext context) {
+    final m = QirshMist.of(context);
+    return OutlinedButton.icon(
         key: const ValueKey('install-qirsh-sr'),
-        icon: const Icon(Icons.bolt_outlined),
+        style: OutlinedButton.styleFrom(
+          backgroundColor: m.tint,
+          foregroundColor: m.actionText,
+          side: BorderSide(color: m.tintBorder),
+          minimumSize: const Size.fromHeight(50),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+        icon: const Icon(Icons.download_rounded),
         label: Text(context.l10n.installQirshSr),
         onPressed: () async {
           var opened = false;
@@ -48,6 +63,7 @@ class QirshSrShortcutTile extends StatelessWidget {
           }
         },
       );
+  }
 }
 
 class ShortcutSetupActions extends StatefulWidget {
@@ -93,8 +109,8 @@ class _ShortcutSetupActionsState extends State<ShortcutSetupActions> {
     }));
   }
 
-  void _record(String term,
-      ShortcutSetupRecord Function(ShortcutSetupRecord) update) {
+  void _record(
+      String term, ShortcutSetupRecord Function(ShortcutSetupRecord) update) {
     if (!mounted) return;
     setState(() => _records = {
           ..._records,
@@ -151,99 +167,89 @@ class _ShortcutSetupActionsState extends State<ShortcutSetupActions> {
             : '${k.term} ${k.currency}'.toLowerCase().contains(query))
         .toList();
     final currencies = qirshShortcutKeywords.map((k) => k.currency).toSet();
+    final m = QirshMist.of(context);
+    final heading = AppTypography.custom(
+        size: 15.5, weight: FontWeight.w800, height: 1.3, color: m.ink);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
           key: const Key('shortcut_connection_hero'),
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppBrandBlue.deep, AppBrandBlue.brand]),
-              borderRadius: BorderRadius.circular(28)),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(l.shortcutStudioTitle,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(color: Colors.white)),
-            const SizedBox(height: 8),
-            Text(l.shortcutStudioBody,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: const Color(0xFFCBD7F3))),
-            const SizedBox(height: 22),
-            Row(children: [
-              _RouteNode(
-                  icon: const Icon(Icons.sms_outlined, color: Colors.white),
-                  label: l.shortcutRouteMessage),
-              const Expanded(child: Divider(color: Color(0xFF5575BE))),
-              _RouteNode(
-                  icon: const Icon(Icons.bolt, color: AppBrandAccent.gold),
-                  label: l.shortcutRouteAutomation),
-              const Expanded(child: Divider(color: Color(0xFF5575BE))),
-              _RouteNode(
-                  icon: Image.asset(AppAssets.qirshCoinGold,
-                      width: 32, height: 32),
-                  label: l.appTitle),
-            ]),
-          ])),
-      const SizedBox(height: 22),
-      Text(l.shortcutStudioCurrency,
-          style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 10),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final currency in currencies)
-          ChoiceChip(
-              key: ValueKey('shortcut_currency_$currency'),
-              label: Text(currency),
-              selected: _currency == currency,
-              onSelected: (_) => setState(() {
-                    _currency = currency;
-                    _query = '';
-                    _search.clear();
-                    _selected = qirshShortcutKeywords
-                        .firstWhere((k) => k.currency == currency);
-                  }))
-      ]),
-      const SizedBox(height: 18),
-      TextField(
-          key: const Key('shortcut_search'),
-          controller: _search,
-          onChanged: (value) => setState(() => _query = value),
-          decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: l.shortcutCatalogSearch)),
-      const SizedBox(height: 14),
-      Text(l.shortcutStudioWord, style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 8),
-      Wrap(spacing: 10, runSpacing: 8, children: [
-        for (final keyword in matching)
-          ChoiceChip(
-              key: ValueKey('shortcut_choose_${keyword.term}'),
-              selected: _selected.term == keyword.term,
-              label: Text(keyword.term),
-              onSelected: (_) => setState(() => _selected = keyword))
-      ]),
-      if (matching.isEmpty) Text(l.shortcutCatalogNoMatches),
-      const SizedBox(height: 20),
-      Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                  color: Theme.of(context).colorScheme.outlineVariant)),
+          padding: const EdgeInsets.all(16),
+          decoration: m.cardDecoration(),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(l.shortcutStudioTitle, style: heading),
+            const SizedBox(height: 4),
+            Text(l.shortcutStudioBody,
+                style: AppTypography.custom(
+                    size: 12.5,
+                    weight: FontWeight.w500,
+                    height: 1.5,
+                    color: m.inkSoft)),
+            const SizedBox(height: 14),
+            ShortcutFlowVisual(keyword: _selected),
+          ])),
+      const SizedBox(height: 14),
+      Container(
+          padding: const EdgeInsets.all(16),
+          decoration: m.cardDecoration(),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(l.shortcutStudioCurrency, style: heading),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final currency in currencies)
+                _pill(
+                    key: ValueKey('shortcut_currency_$currency'),
+                    label: currency,
+                    selected: _currency == currency,
+                    onSelected: () => setState(() {
+                          _currency = currency;
+                          _query = '';
+                          _search.clear();
+                          _selected = qirshShortcutKeywords
+                              .firstWhere((k) => k.currency == currency);
+                        }))
+            ]),
+          ])),
+      const SizedBox(height: 14),
+      Container(
+          padding: const EdgeInsets.all(16),
+          decoration: m.cardDecoration(),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(l.shortcutStudioWord, style: heading),
+            const SizedBox(height: 12),
+            TextField(
+                key: const Key('shortcut_search'),
+                controller: _search,
+                onChanged: (value) => setState(() => _query = value),
+                decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: l.shortcutCatalogSearch)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final keyword in matching)
+                _pill(
+                    key: ValueKey('shortcut_choose_${keyword.term}'),
+                    label: keyword.term,
+                    selected: _selected.term == keyword.term,
+                    onSelected: () => setState(() => _selected = keyword))
+            ]),
+            // Qirsh SR belongs with the Saudi shortcuts. It is installed on its
+            // own link and is not a bank keyword: it has no setup record and
+            // no install/test walkthrough.
+            if (matching.any((k) => k.currency == qirshSrCurrency)) ...[
+              const SizedBox(height: 12),
+              QirshSrShortcutTile(openUrl: widget.openUrl),
+            ],
+            if (matching.isEmpty)
+              Text(l.shortcutCatalogNoMatches,
+                  style: AppTypography.caption(m.inkSoft)),
+            const SizedBox(height: 16),
             Row(children: [
-              Icon(Icons.tune,
-                  size: 20, color: Theme.of(context).colorScheme.primary),
+              Icon(Icons.tune, size: 20, color: m.accent),
               const SizedBox(width: 8),
-              Expanded(
-                  child: Text(l.shortcutStudioPreview,
-                      style: Theme.of(context).textTheme.titleSmall))
+              Expanded(child: Text(l.shortcutStudioPreview, style: heading))
             ]),
             const SizedBox(height: 12),
             _KeywordExample(keyword: _selected),
@@ -272,43 +278,382 @@ class _ShortcutSetupActionsState extends State<ShortcutSetupActions> {
             FilledButton.icon(
                 key: const Key('shortcut_begin'),
                 onPressed: () => _show(_selected),
-                icon: const Icon(Icons.link),
+                style: FilledButton.styleFrom(
+                    backgroundColor: QirshMist.action,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(52),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16))),
+                icon: const Icon(Icons.download_rounded),
                 label: Text(l.shortcutStudioBegin(_selected.term))),
+            const SizedBox(height: 10),
+            Text(
+                _selected.hasDedicatedShortcut
+                    ? l.shortcutCatalogDedicated(_selected.term)
+                    : l.shortcutCatalogSingleTemplate,
+                style: AppTypography.caption(m.inkSoft)),
           ])),
-      const SizedBox(height: 12),
-      Text(
-          _selected.hasDedicatedShortcut
-              ? l.shortcutCatalogDedicated(_selected.term)
-              : l.shortcutCatalogSingleTemplate,
-          style: Theme.of(context).textTheme.bodySmall),
     ]);
+  }
+
+  /// The prototype's currency/keyword pill: white with a hairline, solid blue
+  /// when chosen.
+  Widget _pill(
+          {required Key key,
+          required String label,
+          required bool selected,
+          required VoidCallback onSelected}) {
+    final m = QirshMist.of(context);
+    return ChoiceChip(
+          key: key,
+          label: Text(label),
+          selected: selected,
+          showCheckmark: false,
+          onSelected: (_) => onSelected(),
+          backgroundColor: m.card,
+          selectedColor: QirshMist.action,
+          side: BorderSide(
+              color: selected ? QirshMist.action : m.borderStrong),
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          labelStyle: AppTypography.custom(
+              size: 13,
+              weight: FontWeight.w800,
+              height: 1.2,
+              letterSpacing: .4,
+              color: selected ? Colors.white : m.ink));
   }
 }
 
-class _RouteNode extends StatelessWidget {
-  const _RouteNode({required this.icon, required this.label});
-  final Widget icon;
-  final String label;
+/// The shared "message → Qirsh" visual (setup step 6 and the Settings page):
+/// a bank message carrying [keyword] arrives, a pulse runs down to the Qirsh
+/// coin, which catches it, and a pulse runs on to the transaction it becomes.
+/// A 6s loop, played three times, then it rests on the full picture. Static
+/// under Reduce Motion.
+class ShortcutFlowVisual extends StatefulWidget {
+  const ShortcutFlowVisual({super.key, required this.keyword});
+
+  final ShortcutKeyword keyword;
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-      width: 66,
-      child: Column(children: [
-        Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .09),
-                shape: BoxShape.circle),
-            child: icon),
-        const SizedBox(height: 8),
-        Text(label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall
-                ?.copyWith(color: Colors.white)),
-      ]));
+  State<ShortcutFlowVisual> createState() => _ShortcutFlowVisualState();
+}
+
+class _ShortcutFlowVisualState extends State<ShortcutFlowVisual>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _loop =
+      AnimationController(vsync: this, duration: const Duration(seconds: 6));
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+      _loop.value = .7;
+    } else {
+      _play(3);
+    }
+  }
+
+  Future<void> _play(int times) async {
+    for (var i = 0; i < times && mounted; i++) {
+      await _loop.forward(from: 0).orCancel.catchError((_) {});
+    }
+    // Rest where every part is on screen.
+    if (mounted) _loop.value = .7;
+  }
+
+  @override
+  void dispose() {
+    _loop.dispose();
+    super.dispose();
+  }
+
+  /// [t] mapped through keyframes: 0 before [a], ramping to 1 by [b].
+  static double _ramp(double t, double a, double b) =>
+      ((t - a) / (b - a)).clamp(0.0, 1.0);
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final m = QirshMist.of(context);
+    // Bubbles, tiles and their shadows on the light or dark surface.
+    final lift = m.isDark ? const Color(0x99000000) : const Color(0x590B1B3F);
+    final keyword = widget.keyword;
+    final parts = l.shortcutCatalogExample(keyword.term).split(keyword.term);
+    final message = Text.rich(
+      TextSpan(children: [
+        for (var i = 0; i < parts.length; i++) ...[
+          if (i > 0)
+            TextSpan(
+                text: keyword.term,
+                style: TextStyle(
+                    color: m.actionText,
+                    backgroundColor: m.tint,
+                    fontWeight: FontWeight.w800)),
+          TextSpan(text: parts[i]),
+        ]
+      ]),
+      style: AppTypography.custom(
+          size: 12.5,
+          weight: FontWeight.w500,
+          height: 1.55,
+          color: m.ink),
+    );
+    return ExcludeSemantics(
+      child: Container(
+        height: 286,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: m.border),
+          gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: m.isDark
+                  ? const [Color(0xFF10141F), Color(0xFF0A0E18)]
+                  : const [Color(0xFFF7FAFF), Color(0xFFE9F0FF)]),
+        ),
+        child: AnimatedBuilder(
+          animation: _loop,
+          builder: (context, _) {
+            final t = _loop.value;
+            // sc-sms: in by 8%, out over the last 12%.
+            final sms = t < .08 ? t / .08 : (t > .88 ? (1 - t) / .12 : 1.0);
+            // sc-coin: a catch pulse around 36%.
+            final pulse = t < .3 || t > .46
+                ? 0.0
+                : (t < .36 ? (t - .3) / .06 : (.46 - t) / .1);
+            // sc-txn: in by 58%, out over the last 12%.
+            final txn = t < .5
+                ? 0.0
+                : (t < .58 ? (t - .5) / .08 : (t > .88 ? (1 - t) / .12 : 1.0));
+            final rtl = Directionality.of(context) == TextDirection.rtl;
+            return Stack(children: [
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(0, 1.1),
+                      radius: .9,
+                      colors: [Color(0x24155DFC), Color(0x00155DFC)],
+                      stops: [0, .65],
+                    ),
+                  ),
+                ),
+              ),
+              // The bank message.
+              PositionedDirectional(
+                top: 18,
+                start: 16,
+                end: 48,
+                child: Opacity(
+                  opacity: sms,
+                  child: Transform.translate(
+                    offset: Offset(0, -14 * (1 - _ramp(t, 0, .08))),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 13, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: m.card,
+                        borderRadius: const BorderRadiusDirectional.only(
+                          topStart: Radius.circular(6),
+                          topEnd: Radius.circular(18),
+                          bottomStart: Radius.circular(18),
+                          bottomEnd: Radius.circular(18),
+                        ),
+                        border: Border.all(color: m.border),
+                        boxShadow: [
+                          BoxShadow(
+                              color: lift,
+                              blurRadius: 24,
+                              spreadRadius: -14,
+                              offset: const Offset(0, 12)),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l.shortcutRouteMessage,
+                              style: AppTypography.custom(
+                                  size: 11,
+                                  weight: FontWeight.w800,
+                                  height: 1.3,
+                                  color: m.inkFaint)),
+                          const SizedBox(height: 2),
+                          message,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              _wire(top: 112, height: 38, dot: _dotA(t)),
+              // The Qirsh coin that catches it.
+              Positioned(
+                top: 150,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: m.card,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: m.border),
+                      boxShadow: [
+                        BoxShadow(
+                            color: lift,
+                            blurRadius: 22,
+                            spreadRadius: -12,
+                            offset: const Offset(0, 10)),
+                      ],
+                    ),
+                    child: Transform.rotate(
+                      angle: (rtl ? -1 : 1) * .21 * pulse,
+                      child: Transform.scale(
+                        scale: 1 + .18 * pulse,
+                        child: Image.asset(AppAssets.getCoin(context),
+                            width: 38, height: 38, cacheWidth: 114),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              _wire(top: 214, height: 18, dot: _dotB(t)),
+              // The transaction it becomes.
+              Positioned(
+                top: 232,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Opacity(
+                    opacity: txn,
+                    child: Transform.translate(
+                      offset: Offset(0, 10 * (1 - txn)),
+                      child: Transform.scale(
+                        scale: .9 + .1 * txn,
+                        child: Container(
+                          padding:
+                              const EdgeInsetsDirectional.fromSTEB(8, 8, 14, 8),
+                          decoration: BoxDecoration(
+                            color: m.card,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: m.border),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: lift,
+                                  blurRadius: 24,
+                                  spreadRadius: -12,
+                                  offset: const Offset(0, 10)),
+                            ],
+                          ),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        color: m.tint,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Icon(
+                                          Icons.receipt_long_rounded,
+                                          size: 17,
+                                          color: QirshMist.action),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text('Talabat',
+                                        style: AppTypography.custom(
+                                            size: 13,
+                                            weight: FontWeight.w700,
+                                            height: 1.2,
+                                            color: m.ink)),
+                                    const SizedBox(width: 10),
+                                    Text('−450.00 ${keyword.currency}',
+                                        textDirection: TextDirection.ltr,
+                                        style: AppTypography.custom(
+                                            size: 12.5,
+                                            weight: FontWeight.w800,
+                                            height: 1.2,
+                                            tabular: true,
+                                            color: m.isDark
+                                        ? m.accent
+                                        : const Color(0xFF0D4BE0))),
+                                  ])),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// sc-dot-a: travels 0 → 30px between 14% and 30%.
+  static double? _dotA(double t) =>
+      t < .14 || t > .32 ? null : _ramp(t, .14, .30);
+
+  /// sc-dot-b: travels 0 → 10px between 42% and 52%.
+  static double? _dotB(double t) =>
+      t < .42 || t > .54 ? null : _ramp(t, .42, .52);
+
+  Widget _wire({required double top, required double height, double? dot}) =>
+      Positioned(
+        top: top,
+        left: 0,
+        right: 0,
+        height: height,
+        child: Center(
+          child: SizedBox(
+            width: 8,
+            height: height,
+            child: CustomPaint(painter: _WirePainter(dot: dot)),
+          ),
+        ),
+      );
+}
+
+class _WirePainter extends CustomPainter {
+  _WirePainter({required this.dot});
+
+  /// Travel progress of the pulse (0–1), or null when there is none.
+  final double? dot;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
+    final dash = Paint()
+      ..color = QirshMist.action.withValues(alpha: .35)
+      ..strokeWidth = 2;
+    for (var y = 0.0; y < size.height; y += 10) {
+      canvas.drawLine(Offset(x, y), Offset(x, y + 5), dash);
+    }
+    final d = dot;
+    if (d == null) return;
+    final center = Offset(x, 4 + d * (size.height - 8));
+    canvas.drawCircle(
+        center,
+        6,
+        Paint()
+          ..color = QirshMist.action.withValues(alpha: .5)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    canvas.drawCircle(center, 4, Paint()..color = QirshMist.action);
+  }
+
+  @override
+  bool shouldRepaint(_WirePainter old) => old.dot != dot;
 }
 
 /// The shared template's name in Shortcuts; also what the connection test runs
@@ -440,8 +785,10 @@ class ShortcutSetupStore {
   Future<void> save(Map<String, ShortcutSetupRecord> records) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_key,
-          jsonEncode({for (final e in records.entries) e.key: e.value.toJson()}));
+      await prefs.setString(
+          _key,
+          jsonEncode(
+              {for (final e in records.entries) e.key: e.value.toJson()}));
     } catch (_) {
       // State is a convenience; capture itself never depends on it.
     }
@@ -454,6 +801,7 @@ class _KeywordExample extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final m = QirshMist.of(context);
     final parts = l.shortcutCatalogExample(keyword.term).split(keyword.term);
     return Container(
         padding: const EdgeInsets.all(12),
@@ -466,9 +814,9 @@ class _KeywordExample extends StatelessWidget {
                 if (i > 0)
                   TextSpan(
                       text: keyword.term,
-                      style: const TextStyle(
-                          color: Color(0xFF13234A),
-                          backgroundColor: Color(0xFFFFE7A0),
+                      style: TextStyle(
+                          color: m.actionText,
+                          backgroundColor: m.tint,
                           fontWeight: FontWeight.w700)),
                 TextSpan(text: parts[i]),
               ]
@@ -600,8 +948,10 @@ class _ShortcutWalkthroughState extends State<_ShortcutWalkthrough> {
           backgroundColor: AppBrandBlue.deep,
           foregroundColor: Colors.white,
           title: Text(l.shortcutStudioTitle,
-              style: const TextStyle(color: Colors.white,
-                  fontSize: 18, fontWeight: FontWeight.w700))),
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700))),
       body: Column(children: [
         Expanded(
             child: SingleChildScrollView(
@@ -621,7 +971,8 @@ class _ShortcutWalkthroughState extends State<_ShortcutWalkthrough> {
                                 style: const TextStyle(color: Colors.white))),
                         const SizedBox(width: 12),
                         Expanded(
-                            child: Text(l.shortcutVisualStep(_step + 1, steps.length),
+                            child: Text(
+                                l.shortcutVisualStep(_step + 1, steps.length),
                                 key: const Key('shortcut_step'),
                                 style: Theme.of(context).textTheme.labelLarge)),
                       ]),
@@ -632,7 +983,7 @@ class _ShortcutWalkthroughState extends State<_ShortcutWalkthrough> {
                               key: const Key('shortcut_progress'),
                               minHeight: 5,
                               value: (_step + 1) / steps.length,
-                              color: AppBrandAccent.gold,
+                              color: QirshMist.action,
                               backgroundColor: Theme.of(context)
                                   .colorScheme
                                   .outlineVariant)),
@@ -692,11 +1043,11 @@ class _ShortcutWalkthroughState extends State<_ShortcutWalkthrough> {
                             onPressed: _opening
                                 ? null
                                 : () => _open(Uri(
-                                    scheme: 'shortcuts',
-                                    host: 'open-shortcut',
-                                    queryParameters: {
-                                      'name': keyword.runName
-                                    })),
+                                        scheme: 'shortcuts',
+                                        host: 'open-shortcut',
+                                        queryParameters: {
+                                          'name': keyword.runName
+                                        })),
                             icon: const Icon(Icons.open_in_new),
                             label: Text(l.shortcutOpenEditor(keyword.runName))),
                       if (kind == _WalkStep.test) ...[
@@ -705,8 +1056,7 @@ class _ShortcutWalkthroughState extends State<_ShortcutWalkthrough> {
                             onPressed: _opening
                                 ? null
                                 : () => _open(
-                                    qirshShortcutTestUrl(
-                                        name: keyword.runName),
+                                    qirshShortcutTestUrl(name: keyword.runName),
                                     test: true),
                             icon: const Icon(Icons.play_arrow),
                             label: Text(l.shortcutTestConnection)),
@@ -742,8 +1092,8 @@ class _ShortcutWalkthroughState extends State<_ShortcutWalkthrough> {
                                     Navigator.pop(context, true);
                                   }
                                 },
-                                child:
-                                    Text(_step == last ? l.rcStepDone : l.next))),
+                                child: Text(
+                                    _step == last ? l.rcStepDone : l.next))),
                       ]),
                     ]))),
       ]),
@@ -795,8 +1145,7 @@ class _ShortcutScreenshot extends StatelessWidget {
                                 decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                        color: AppBrandAccent.gold,
-                                        width: 3)))));
+                                        color: QirshMist.action, width: 3)))));
                 return SizedBox(
                     height: w * (automation ? .43 : .56),
                     child: ClipRect(

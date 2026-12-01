@@ -26,9 +26,9 @@ void main() {
     await tester.ensureVisible(find.text(l.shortcutManualSteps));
     await tester.tap(find.text(l.shortcutManualSteps));
     await tester.pumpAndSettle();
-    final horizontal=find.byWidgetPredicate((w)=>w is Scrollable && w.axisDirection==AxisDirection.right || w is Scrollable && w.axisDirection==AxisDirection.left);
-    final state=tester.state<ScrollableState>(horizontal.first);state.position.jumpTo(920);await tester.pumpAndSettle();
+    // The manual steps are a vertical numbered list (Qirsh Blue guide card).
     final body=find.text(l.setupShortcutStep5Body);expect(body,findsOneWidget);
+    await tester.ensureVisible(body);await tester.pumpAndSettle();
     final paragraph=tester.renderObject<RenderParagraph>(body);final truncated=paragraph.didExceedMaxLines;
     final installed=find.text(l.setupShortcutCta);await tester.ensureVisible(installed);await tester.pumpAndSettle();
     await tester.tap(installed);await tester.pumpAndSettle();

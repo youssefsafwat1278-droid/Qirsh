@@ -81,12 +81,29 @@ void main() {
       categoryId: income.categoryId,
       note: null,
     );
+    await counting.db.debugReinitialize();
     final saved = (await repo.getById(income.id))!;
     expect(saved.rawMerchant, 'وديعة');
     expect(saved.type, TransactionTypeEntity.income);
     expect(saved.categoryId, income.categoryId);
     expect(saved.amountMoney, income.amountMoney);
     expect(saved.merchantId, isNull);
+  });
+
+  test('restoring a named bank income preserves the label on reopen', () async {
+    final counting = await openCountingDb();
+    addTearDown(counting.close);
+    final repo = DriftTransactionRepository(counting.db);
+    final row = _txn('bank-income', type: TransactionTypeEntity.income,
+        rawMerchant: 'إيداع').copyWith(source: TransactionSourceEntity.bank);
+    final restored = await repo.saveTransaction(
+      transaction: row, categoryKey: 'income', restoreIncomeLabel: true,
+    );
+    expect(restored.rawMerchant, 'إيداع');
+    await counting.db.debugReinitialize();
+    final reopened = (await repo.getById(restored.id))!;
+    expect(reopened.rawMerchant, 'إيداع');
+    expect(reopened.merchantId, isNull);
   });
 
   test('financial month defaults to day 1 and saves only a valid day', () async {

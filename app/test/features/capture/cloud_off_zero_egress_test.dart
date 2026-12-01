@@ -123,6 +123,7 @@ class _SpyBackend extends CaptureBackendClient {
     bool schemaV2 = false,
     int? textLength,
     bool? notificationDetails,
+    bool muteSavedCapture = false,
   }) async {
     calls.add(_tag('processIosSms'));
   }

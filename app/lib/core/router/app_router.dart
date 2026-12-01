@@ -16,6 +16,7 @@ import '../../features/app/local_read_shell.dart';
 import '../../features/app/app_boot_loader.dart';
 import '../../features/onboarding/auth_screen.dart';
 import '../../features/onboarding/brand_screen.dart';
+import '../../features/onboarding/ios_shortcut_guide.dart';
 import '../../features/onboarding/restore_prompt_screen.dart';
 import '../../features/onboarding/setup_screen.dart';
 import '../../features/onboarding/story_screen.dart';
@@ -382,6 +383,11 @@ final appRouter = GoRouter(
       builder: (context, state) => SettingsScreen(
         showBackButton: context.canPop(),
       ),
+    ),
+    GoRoute(
+      path: IosShortcutGuideScreen.path,
+      name: 'apple-shortcut',
+      builder: (context, state) => const IosShortcutGuideScreen(),
     ),
     GoRoute(
       path: '/settings/planning-currency-repair',

@@ -9,6 +9,7 @@ import '../../core/theme/widgets/navy_sheet_theme.dart';
 import '../../core/utils/currency.dart';
 import '../../core/utils/l10n_ext.dart';
 import '../accounts/account_form_sheet.dart';
+import 'widgets/qirsh_blue.dart';
 
 /// Account Setup step. The user creates their first account through the SAME
 /// form (and repository create path) as Accounts → New account; there is no
@@ -46,41 +47,81 @@ class _OnboardingAccountStepState extends ConsumerState<OnboardingAccountStep> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final c = context.colors;
-    final fg = widget.onDark ? Colors.white : c.textPrimary;
-    final muted = widget.onDark ? Colors.white.withValues(alpha: .72) : c.textSecondary;
+    final m = QirshMist.of(context);
+    // On the Qirsh setup surfaces (light or dark, per the Theme).
+    final onMist = !widget.onDark;
+    // The prototype's ink copy and blue action.
+    final fg = widget.onDark ? Colors.white : m.ink;
+    final muted = widget.onDark ? Colors.white.withValues(alpha: .72) : m.inkSoft;
     final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
     final showList = accounts.isNotEmpty && !_adding;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
-          AppSpacing.gutter, AppSpacing.s6, AppSpacing.gutter, AppSpacing.s4),
+          AppSpacing.gutter, AppSpacing.s4, AppSpacing.gutter, AppSpacing.s4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            showList ? l10n.onbAccountExistingTitle : l10n.onbAccountTitle,
-            style: AppTypography.sectionTitle(fg),
-          ),
+          if (onMist) ...[
+            qirshRise(
+                context,
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: QirshEyebrow(l10n.setupHeaderTitle),
+                ),
+                delay: const Duration(milliseconds: 100)),
+            const SizedBox(height: 10),
+          ],
+          qirshRise(
+              context,
+              Text(
+                showList ? l10n.onbAccountExistingTitle : l10n.onbAccountTitle,
+                style: onMist
+                    ? AppTypography.custom(
+                        size: 30,
+                        weight: FontWeight.w900,
+                        height: 1.15,
+                        color: fg)
+                    : AppTypography.sectionTitle(fg),
+              ),
+              delay: const Duration(milliseconds: 150)),
           const SizedBox(height: AppSpacing.s3),
-          Text(
-            showList ? l10n.onbAccountExistingBody : l10n.onbAccountBody,
-            style: AppTypography.body(muted),
-          ),
-          const SizedBox(height: AppSpacing.s4),
+          qirshRise(
+              context,
+              Text(
+                showList ? l10n.onbAccountExistingBody : l10n.onbAccountBody,
+                style: AppTypography.body(muted).copyWith(height: 1.65),
+              ),
+              delay: const Duration(milliseconds: 200)),
+          SizedBox(height: onMist ? 22 : AppSpacing.s4),
           if (showList) ...[
             for (final account in accounts)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.s2),
                 child: Container(
                   padding: const EdgeInsets.all(AppSpacing.s3),
-                  decoration: BoxDecoration(
-                    color: widget.onDark ? Colors.white.withValues(alpha: .08) : c.surface,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
+                  decoration: onMist
+                      ? m.cardDecoration(radius: 16)
+                      : BoxDecoration(
+                          color: Colors.white.withValues(alpha: .08),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
                   child: Row(
                     children: [
-                      Icon(accountTypeIcon(account.type),
-                          size: 18, color: fg),
-                      const SizedBox(width: AppSpacing.s2),
+                      if (onMist)
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: m.tint,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(accountTypeIcon(account.type),
+                              size: 18, color: m.accent),
+                        )
+                      else
+                        Icon(accountTypeIcon(account.type),
+                            size: 18, color: fg),
+                      SizedBox(width: onMist ? 12 : AppSpacing.s2),
                       Expanded(
                         child: Text(account.name,
                             style: AppTypography.bodyStrong(fg)),
@@ -99,8 +140,13 @@ class _OnboardingAccountStepState extends ConsumerState<OnboardingAccountStep> {
                 key: const ValueKey('onboarding-account-continue'),
                 onPressed: widget.onDone,
                 style: FilledButton.styleFrom(
-                  backgroundColor: widget.onDark ? Colors.white : c.cta,
+                  backgroundColor:
+                      widget.onDark ? Colors.white : QirshMist.action,
                   foregroundColor: widget.onDark ? AppBrandBlue.brand : c.onCta,
+                  shape: onMist
+                      ? RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16))
+                      : null,
                 ),
                 child: Text(l10n.onbAccountContinue),
               ),
@@ -108,14 +154,21 @@ class _OnboardingAccountStepState extends ConsumerState<OnboardingAccountStep> {
             TextButton(
               key: const ValueKey('onboarding-account-add-another'),
               onPressed: () => setState(() => _adding = true),
-              style: TextButton.styleFrom(foregroundColor: fg),
+              style: TextButton.styleFrom(
+                  foregroundColor: onMist ? m.actionText : fg),
               child: Text(l10n.onbAccountAddAnother),
             ),
           ] else
             navySheetTheme(Builder(
               builder: (context) => Material(
                 color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(AppRadius.md),
+                shape: RoundedRectangleBorder(
+                  borderRadius:
+                      BorderRadius.circular(onMist ? 20 : AppRadius.md),
+                  side: onMist
+                      ? BorderSide(color: m.border)
+                      : BorderSide.none,
+                ),
                 clipBehavior: Clip.antiAlias,
                 child: AccountFormPanel(
                   key: ValueKey('onboarding-account-form-$_formEpoch'),

@@ -205,10 +205,11 @@ struct PostBankStatusIntent: AppIntent {
       if mirrorAllowsAi {
         // Gemini-first phase 2: the analysis cannot run now (offline or the
         // backend is down). The message waits and is retried by the app; the
-        // user is told once, unless the on-device preview reads no amount in
-        // it (an OTP or an advert gets no notification). The reason marks
+        // user is told once if capture alerts are enabled and the on-device
+        // preview finds a financial message. The reason marks
         // that this banner exists, so the app does not post a second one.
-        let notify = Self.looksFinancial(smsText)
+        let notify = SharedCaptureStore.savedCaptureNotificationsEnabled &&
+          Self.looksFinancial(smsText)
         let queued = SharedCaptureStore.updateStatus(payloadID: payloadID,
           status: .pendingSend,
           failureReason: notify ? Self.awaitingNotifiedReason : "ai_primary_pending")
@@ -338,6 +339,10 @@ struct PostBankStatusIntent: AppIntent {
     identifierPrefix: String,
     categoryIdentifier: String? = nil
   ) async -> Bool {
+    if notification.type == "new_transaction" &&
+      !SharedCaptureStore.savedCaptureNotificationsEnabled {
+      return false
+    }
     let notificationLogId = UUID().uuidString.lowercased()
     SharedCaptureStore.enqueueNotificationLogEvent(
       notificationLogId: notificationLogId,
@@ -409,7 +414,7 @@ struct PostBankStatusIntent: AppIntent {
         ?? BackendNotification(
           title: "",
           body: Self.genericCaptureBody(),
-          type: "new_transaction"
+          type: status == .needsReview ? "needs_review" : "new_transaction"
         ),
       payloadID: payloadID,
       identifierPrefix: "capture_generic"
@@ -912,6 +917,7 @@ struct BackendCaptureClient {
       "locale": SharedCaptureStore.notificationLanguage,
       "source": "ios_shortcut",
       "localNotification": true,
+      "muteSavedCapture": !SharedCaptureStore.savedCaptureNotificationsEnabled,
       "notificationDetails": !SharedCaptureStore.hidesCaptureDetails,
       // The owner's consent mirror is the only source (A-12-min R2): there is no
       // install-level fallback, so an upload never carries a wider AI grant.

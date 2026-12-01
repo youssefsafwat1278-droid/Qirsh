@@ -109,6 +109,7 @@ class _Backend implements CaptureBackendClient {
     bool schemaV2 = false,
     int? textLength,
     bool? notificationDetails,
+    bool muteSavedCapture = false,
   }) async {
     uploads++;
     this.notificationDetails = notificationDetails;
@@ -130,6 +131,7 @@ class _PoisonRepo extends DriftTransactionRepository {
     required TransactionEntity transaction,
     String? categoryKey,
     String? resolvedCategoryId,
+    bool restoreIncomeLabel = false,
   }) {
     if (transaction.id == poisonId) throw StateError('poison row');
     return super.saveTransaction(

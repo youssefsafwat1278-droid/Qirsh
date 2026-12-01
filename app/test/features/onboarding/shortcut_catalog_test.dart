@@ -28,6 +28,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('shortcut_search')), 'USD');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shortcut_choose_EGP')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('shortcut_choose_USD')));
     await tester.tap(find.byKey(const ValueKey('shortcut_choose_USD')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('shortcut_begin')));

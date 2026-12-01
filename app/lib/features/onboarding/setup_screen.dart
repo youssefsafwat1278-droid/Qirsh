@@ -11,7 +11,6 @@ import '../../core/di/app_providers.dart';
 import '../../core/i18n/country_catalog.dart';
 import '../../core/session/app_session.dart';
 import '../../core/theme/app_assets.dart';
-import '../../core/theme/widgets/qirsh_visuals.dart';
 import '../../core/theme/widgets/app_toast.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_spacing.dart';
@@ -24,11 +23,13 @@ import '../capture/services/native_capture_bridge.dart';
 import '../capture/widgets/sms_auto_capture_enable.dart';
 import '../settings/settings_providers.dart';
 import 'country_picker_sheet.dart';
+import 'ios_shortcut_guide.dart';
 import 'onboarding_account_step.dart';
 import 'onboarding_consent_steps.dart';
 import 'onboarding_options.dart';
 import 'shortcut_guide_video.dart';
 import 'shortcut_setup_actions.dart';
+import 'widgets/qirsh_blue.dart';
 import '../../core/utils/app_lucide_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../common/repo_error_messages.dart';
@@ -84,6 +85,9 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
   bool _busy = false;
   int _currentStep = 0;
 
+  /// Which way the last step change travelled; only drives the transition.
+  bool _forward = true;
+
   @override
   void initState() {
     super.initState();
@@ -118,7 +122,10 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
     if (step == _currentStep && step < _stepCount - 1) {
       Future.delayed(const Duration(milliseconds: 600), () {
         if (!mounted || _currentStep != step) return;
-        setState(() => _currentStep = step + 1);
+        setState(() {
+          _forward = true;
+          _currentStep = step + 1;
+        });
       });
     }
   }
@@ -126,7 +133,10 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
   void _goBack() {
     if (_currentStep == 0) return;
     HapticFeedback.selectionClick();
-    setState(() => _currentStep--);
+    setState(() {
+      _forward = false;
+      _currentStep--;
+    });
   }
 
   // ── Step 0: country / currency ────────────────────────────────────────
@@ -194,6 +204,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
         setState(() {
           _busy = false;
           _done[_accountStep] = false;
+          _forward = false;
           _currentStep = _accountStep;
         });
         AppToast.showError(context, context.l10n.onbAccountRequired);
@@ -210,52 +221,67 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-        value: Theme.of(context).brightness == Brightness.dark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark,
-        child: Scaffold(
-          backgroundColor: context.colors.bg,
-          body: SafeArea(
-            child: Column(
-              children: [
-                const SizedBox(height: AppSpacing.s2),
-                const ExcludeSemantics(
-                  child: Image(
-                    image: AssetImage(AppAssets.qirshLogoFull),
-                    height: 32,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.s2),
-                _header(l10n),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 320),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, 0.03),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
+    // Setup is a utility flow on the Qirsh Blue utility surfaces, in the
+    // current Theme's brightness (see [QirshMist]).
+    return Builder(builder: (context) {
+        final l10n = context.l10n;
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        // The prototype's screen-in: the next step travels in from the
+        // forward side (the left in Arabic), a previous one from the other.
+        final from = (_forward ? 1 : -1) * (rtl ? -.08 : .08);
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: m.isDark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
+            child: Scaffold(
+              backgroundColor: m.top,
+              body: DecoratedBox(
+                decoration: m.background,
+                child: SafeArea(
+                  child: Column(
+                    children: [
+                      const SizedBox(height: AppSpacing.s2),
+                      const ExcludeSemantics(
+                        child: Image(
+                          image: AssetImage(AppAssets.qirshLogoFull),
+                          height: 32,
+                        ),
                       ),
-                    ),
-                    child: KeyedSubtree(
-                      key: ValueKey(_currentStep),
-                      child: _stepPage(l10n, _currentStep),
-                    ),
+                      const SizedBox(height: AppSpacing.s2),
+                      _header(l10n),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 550),
+                          switchInCurve: AppMotion.easeOut,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: Offset(from, 0),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: child,
+                            ),
+                          ),
+                          child: KeyedSubtree(
+                            key: ValueKey(_currentStep),
+                            child: _stepPage(l10n, _currentStep),
+                          ),
+                        ),
+                      ),
+                      _finishBar(l10n),
+                    ],
                   ),
                 ),
-                _finishBar(l10n),
-              ],
-            ),
-          ),
-        ));
+              ),
+            ));
+    });
   }
+
+  /// The utility palette for the current Theme brightness.
+  QirshMist get m => QirshMist.of(context);
 
   Widget _header(AppL10n l10n) {
     return Padding(
@@ -267,64 +293,50 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
             width: 36,
             height: 36,
             child: _currentStep > 0
-                ? IconButton(
-                    padding: EdgeInsets.zero,
-                    onPressed: _busy ? null : _goBack,
-                    tooltip:
-                        MaterialLocalizations.of(context).backButtonTooltip,
-                    icon: const BackButtonIcon(),
-                    color: context.colors.textPrimary,
-                  )
+                ? QirshBackChip(onPressed: _busy ? null : _goBack)
                 : null,
           ),
           const SizedBox(width: AppSpacing.s3),
-          // v2: «الخطوة 1 من 6» sits above the bar's leading edge; each
-          // segment fills from the leading edge (dur.moderate) when reached.
+          // Six segments, each filling from the leading edge when reached,
+          // then «الخطوة 1 من 6» at the trailing end.
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+            child: Row(
               children: [
-                Text(
-                  l10n.setupStepLabel(_currentStep + 1, _stepCount),
-                  style: AppTypography.caption(context.colors.textMuted)
-                      .copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    for (var i = 0; i < _stepCount; i++) ...[
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(2),
-                          child: SizedBox(
-                            height: 4,
-                            child: ColoredBox(
-                              color: context.colors.surfaceMuted,
-                              child: TweenAnimationBuilder<double>(
-                                tween: Tween(
-                                    end: _done[i] || i <= _currentStep
-                                        ? 1
-                                        : 0),
-                                duration: AppMotion.moderate,
-                                curve: AppMotion.easeOut,
-                                builder: (context, fill, _) =>
-                                    FractionallySizedBox(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  widthFactor: fill,
-                                  child: ColoredBox(color: context.colors.cta),
-                                ),
-                              ),
+                for (var i = 0; i < _stepCount; i++) ...[
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: SizedBox(
+                        height: 4,
+                        child: ColoredBox(
+                          color: m.track,
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(
+                                end: _done[i] || i <= _currentStep ? 1 : 0),
+                            duration: const Duration(milliseconds: 900),
+                            curve: AppMotion.easeOut,
+                            builder: (context, fill, _) =>
+                                FractionallySizedBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              widthFactor: fill,
+                              child:
+                                  const ColoredBox(color: QirshMist.action),
                             ),
                           ),
                         ),
                       ),
-                      if (i < _stepCount - 1) const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
+                    ),
+                  ),
+                  if (i < _stepCount - 1) const SizedBox(width: 3),
+                ],
               ],
             ),
+          ),
+          const SizedBox(width: AppSpacing.s3),
+          Text(
+            l10n.setupStepLabel(_currentStep + 1, _stepCount),
+            style: AppTypography.caption(m.inkSoft)
+                .copyWith(fontWeight: FontWeight.w800),
           ),
         ],
       ),
@@ -358,6 +370,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
           body: l10n.setupNotificationsBody,
           cta: l10n.setupNotificationsCta,
           onTap: _enableNotifications,
+          visual: const _LockScreenPreview(),
         );
       default:
         // Android has no Shortcuts app; it captures bank SMS itself once the
@@ -368,63 +381,73 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
     }
   }
 
-  /// Shared hero layout for a single step: its original flat illustration, a centered
-  /// title/body, then the step's own control underneath.
+  /// Shared layout for a single step, after the prototype: an optional visual,
+  /// then the eyebrow, title and lede from the reading edge, then the step's
+  /// own control, each rising in turn.
   Widget _stepHero({
     required int step,
     required IconData icon,
     required String title,
     required String body,
     required Widget control,
-    Widget? eyebrow,
+    Widget? visual,
+    Widget? footnote,
   }) {
     final done = _done[step];
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
-          AppSpacing.gutter, AppSpacing.s6, AppSpacing.gutter, AppSpacing.s4),
+          AppSpacing.gutter, AppSpacing.s4, AppSpacing.gutter, AppSpacing.s4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (eyebrow != null) ...[
-            eyebrow,
-            const SizedBox(height: AppSpacing.s7),
+          if (visual != null) ...[
+            qirshRise(context, visual, delay: 50.ms),
+            const SizedBox(height: 22),
           ],
-          Center(
-              child: Column(children: [
-            QirshIllustration(
-                name: step == 0
-                    ? 'welcome'
-                    : step == 4
-                        ? 'notifications'
-                        : 'capture',
-                width: 220,
-                height: 165),
-            if (done)
-              Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Icon(AppLucideIcons.check,
-                      color: context.colors.success, size: 24)),
-          ])),
-          const SizedBox(height: AppSpacing.s6),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: AppTypography.custom(
-              size: 26,
-              weight: FontWeight.w800,
-              height: 1.22,
-              color: context.colors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.s3),
-          Text(
-            body,
-            textAlign: TextAlign.center,
-            style: AppTypography.body(context.colors.textSecondary)
-                .copyWith(height: 1.55),
-          ),
-          const SizedBox(height: AppSpacing.s7),
-          control,
+          qirshRise(
+              context,
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: QirshEyebrow(context.l10n.setupHeaderTitle),
+              ),
+              delay: 100.ms),
+          const SizedBox(height: 10),
+          qirshRise(
+              context,
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppTypography.custom(
+                      size: 30,
+                      weight: FontWeight.w900,
+                      height: 1.15,
+                      color: m.ink,
+                    ),
+                  ),
+                ),
+                if (done)
+                  Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 8),
+                      child: Icon(AppLucideIcons.checkCircle,
+                          color: context.colors.success, size: 26)),
+              ]),
+              delay: 150.ms),
+          const SizedBox(height: 10),
+          qirshRise(
+              context,
+              Text(
+                body,
+                style: AppTypography.body(m.inkSoft)
+                    .copyWith(height: 1.65),
+              ),
+              delay: 200.ms),
+          const SizedBox(height: 22),
+          qirshRise(context, control, delay: 300.ms),
+          if (footnote != null) ...[
+            const SizedBox(height: 12),
+            footnote,
+          ],
         ],
       ),
     );
@@ -436,30 +459,14 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
       icon: AppLucideIcons.globe,
       title: l10n.setupCountryTitle,
       body: l10n.setupCountryBody,
-      eyebrow: Column(
-        children: [
-          Text(
-            l10n.setupHeaderTitle,
-            textAlign: TextAlign.center,
-            style: AppTypography.custom(
-              size: 20,
-              weight: FontWeight.w700,
-              height: 1.2,
-              color: context.colors.actionText,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l10n.setupHeaderSubtitle,
-            textAlign: TextAlign.center,
-            style: AppTypography.caption(context.colors.textMuted),
-          ),
-        ],
-      ),
       control: _CountryField(
         country: _countryCode == null ? null : countryByCode(_countryCode!),
         currency: _currency,
         onTap: _busy ? null : _chooseCountry,
+      ),
+      footnote: Text(
+        l10n.setupHeaderSubtitle,
+        style: AppTypography.caption(m.inkFaint),
       ),
     );
   }
@@ -471,12 +478,14 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
     required String body,
     required String cta,
     required Future<void> Function() onTap,
+    Widget? visual,
   }) {
     return _stepHero(
       step: step,
       icon: icon,
       title: title,
       body: body,
+      visual: visual,
       control: _done[step]
           ? const SizedBox.shrink()
           : SizedBox(
@@ -484,12 +493,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               height: AppSpacing.buttonHeight,
               child: FilledButton(
                 onPressed: _busy ? null : () => onTap(),
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.colors.cta,
-                  foregroundColor: context.colors.onCta,
-                ),
-                child: Text(cta,
-                    style: AppTypography.bodyStrong(context.colors.onCta)),
+                style: _primaryButtonStyle(m),
+                child: Text(cta, style: AppTypography.bodyStrong(Colors.white)),
               ),
             ),
     );
@@ -518,49 +523,17 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const ShortcutGuideVideo(),
-                const SizedBox(height: 12),
                 ShortcutSetupActions(currencyCode: _currency),
-                const SizedBox(height: 12),
-                ExpansionTile(
-                  title: Text(l10n.shortcutManualSteps),
-                  children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < steps.length; i++) ...[
-                              Container(
-                                width: 220,
-                                padding: const EdgeInsets.all(AppSpacing.s3),
-                                decoration: BoxDecoration(
-                                  color: context.colors.surface,
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.md),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('${i + 1}. ${steps[i].$1}',
-                                        style: AppTypography.bodyStrong(
-                                            context.colors.textPrimary)),
-                                    const SizedBox(height: 6),
-                                    Text(steps[i].$2,
-                                        style: AppTypography.caption(
-                                            context.colors.textMuted)),
-                                  ],
-                                ),
-                              ),
-                              if (i != steps.length - 1)
-                                const SizedBox(width: 10),
-                            ],
-                          ],
-                        ),
-                      ),
-                    )
-                  ],
+                const SizedBox(height: 14),
+                const ShortcutGuideVideo(),
+                const SizedBox(height: 14),
+                ShortcutManualGuide(
+                  steps: steps,
+                  // "Message Contents" and Process Bank SMS.
+                  shots: const {
+                    2: ShortcutManualGuide.filterShot,
+                    4: ShortcutManualGuide.automationShot,
+                  },
                 ),
                 const SizedBox(height: AppSpacing.s4),
                 SizedBox(
@@ -568,12 +541,9 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                   height: AppSpacing.buttonHeight,
                   child: FilledButton(
                     onPressed: _busy ? null : () => _markDone(step),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.colors.cta,
-                      foregroundColor: context.colors.onCta,
-                    ),
+                    style: _primaryButtonStyle(m),
                     child: Text(l10n.setupShortcutCta,
-                        style: AppTypography.bodyStrong(context.colors.onCta)),
+                        style: AppTypography.bodyStrong(Colors.white)),
                   ),
                 ),
               ],
@@ -628,12 +598,9 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                     child: FilledButton(
                       key: const ValueKey('setup-sms-enable'),
                       onPressed: _busy ? null : _enableSmsCapture,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: context.colors.cta,
-                        foregroundColor: context.colors.onCta,
-                      ),
+                      style: _primaryButtonStyle(m),
                       child: Text(l10n.setupSmsCaptureCta,
-                          style: AppTypography.bodyStrong(context.colors.onCta)),
+                          style: AppTypography.bodyStrong(Colors.white)),
                     ),
                   ),
                 const SizedBox(height: AppSpacing.s2),
@@ -641,6 +608,9 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                 TextButton(
                   key: const ValueKey('setup-sms-skip'),
                   onPressed: _busy ? null : () => _markDone(step),
+                  style: TextButton.styleFrom(
+                      foregroundColor: m.inkSoft,
+                      minimumSize: const Size.fromHeight(44)),
                   child: Text(enabled ? l10n.setupSmsCaptureContinue : l10n.notNow),
                 ),
               ],
@@ -652,21 +622,25 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
     final ready = _canFinish && !_busy;
     return Container(
       padding: const EdgeInsets.fromLTRB(
-          AppSpacing.gutter, 8, AppSpacing.gutter, 16),
+          AppSpacing.gutter, 18, AppSpacing.gutter, 16),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00E6EDFB), Color(0xFFE3EAFA)],
+          stops: [0, .3],
+        ),
+      ),
       child: SizedBox(
         width: double.infinity,
         height: AppSpacing.buttonHeight,
         child: FilledButton(
           onPressed: ready ? _finish : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: context.colors.cta,
-            foregroundColor: context.colors.onCta,
-            disabledBackgroundColor: context.colors.disabled,
-          ),
-          // v2 disabled label = text.muted (readable, still clearly off).
+          style: _primaryButtonStyle(m),
+          // Disabled label stays readable on the track fill, still clearly off.
           child: Text(l10n.setupFinishCta,
               style: AppTypography.bodyStrong(
-                ready ? context.colors.onCta : context.colors.textMuted,
+                ready ? Colors.white : m.inkSoft,
               )),
         ),
       ).animate(target: _completed == _stepCount ? 1 : 0).scaleXY(
@@ -675,6 +649,155 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
             duration: 260.ms,
             curve: Curves.easeOutBack,
           ),
+    );
+  }
+}
+
+/// The setup primary action: the prototype's solid blue button.
+ButtonStyle _primaryButtonStyle(QirshMist m) => FilledButton.styleFrom(
+  backgroundColor: QirshMist.action,
+  foregroundColor: Colors.white,
+  disabledBackgroundColor: m.track,
+  disabledForegroundColor: m.inkSoft,
+  minimumSize: const Size.fromHeight(AppSpacing.buttonHeight),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+);
+
+/// The notifications step's visual: a Qirsh-blue lock screen where two Qirsh
+/// notifications drop in, one after the other.
+class _LockScreenPreview extends StatelessWidget {
+  const _LockScreenPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    Widget banner(int i, String body, String when) {
+      final card = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .18),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: .2)),
+        ),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.asset(AppAssets.qirshCoin,
+                width: 30, height: 30, cacheWidth: 90),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(
+                    child: Text(l.appTitle,
+                        style: AppTypography.custom(
+                            size: 12.5,
+                            weight: FontWeight.w800,
+                            height: 1.3,
+                            color: Colors.white)),
+                  ),
+                  Text(when,
+                      style: AppTypography.custom(
+                          size: 12,
+                          weight: FontWeight.w600,
+                          height: 1.3,
+                          color: Colors.white.withValues(alpha: .66))),
+                ]),
+                Text(body,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.custom(
+                        size: 12.5,
+                        weight: FontWeight.w500,
+                        height: 1.4,
+                        color: Colors.white.withValues(alpha: .82))),
+              ],
+            ),
+          ),
+        ]),
+      );
+      if (reduce) return card;
+      // banner-in: drops 40px with a slight overshoot, staggered.
+      return card
+          .animate(delay: (600 + i * 450).ms)
+          .fadeIn(duration: 800.ms)
+          .moveY(
+              begin: -40,
+              end: 0,
+              duration: 800.ms,
+              curve: const Cubic(.3, 1.3, .5, 1))
+          .scaleXY(begin: .94, end: 1, duration: 800.ms);
+    }
+
+    return ExcludeSemantics(
+      child: Container(
+        height: 260,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF1F5CF0), Color(0xFF0A2F9E)],
+          ),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x660A2F9E),
+                blurRadius: 36,
+                spreadRadius: -20,
+                offset: Offset(0, 18)),
+          ],
+        ),
+        child: Stack(children: [
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(0, 1.2),
+                  radius: .8,
+                  colors: [Color(0x738FB0FF), Color(0x008FB0FF)],
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: double.infinity,
+            child: Column(children: [
+            const SizedBox(height: 20),
+            Text('9:41',
+                textDirection: TextDirection.ltr,
+                style: AppTypography.custom(
+                    size: 54,
+                    weight: FontWeight.w300,
+                    height: 1,
+                    letterSpacing: -1,
+                    color: Colors.white)),
+            const SizedBox(height: 6),
+            Text(
+                MaterialLocalizations.of(context)
+                    .formatMediumDate(DateTime.now()),
+                style: AppTypography.custom(
+                    size: 13,
+                    weight: FontWeight.w500,
+                    height: 1.3,
+                    color: Colors.white.withValues(alpha: .82))),
+          ])),
+          Positioned(
+            left: 12,
+            right: 12,
+            top: 112,
+            child: Column(children: [
+              banner(0, l.setNotifyOnCapture, l.now),
+              const SizedBox(height: 8),
+              banner(1, l.bfBudgetAlertValue('80'), l.bfBudgetAlert),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -694,10 +817,12 @@ class _CountryField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final l = context.l10n;
+    final m = QirshMist.of(context);
     final chosen = country;
     final language = Localizations.localeOf(context).languageCode;
+    // The prototype's country option: a flag tile, the name over its
+    // currency, selected in blue.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -706,40 +831,60 @@ class _CountryField extends StatelessWidget {
           child: InkWell(
             key: const ValueKey('setup-country-field'),
             onTap: onTap,
-            borderRadius: BorderRadius.circular(AppRadius.button),
+            borderRadius: BorderRadius.circular(16),
             child: Ink(
               decoration: ShapeDecoration(
-                color: chosen == null ? c.surface : c.ctaSoft,
+                color: chosen == null ? m.card : m.selected,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.button),
+                  borderRadius: BorderRadius.circular(16),
                   side: BorderSide(
-                      color: chosen == null ? c.strokeSoft : c.cta,
-                      width: chosen == null ? 1 : 1.5),
+                      color: chosen == null
+                          ? m.border
+                          : QirshMist.action,
+                      width: chosen == null ? 1 : 2),
                 ),
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 56),
+                constraints: const BoxConstraints(minHeight: 60),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s4, vertical: AppSpacing.s3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   child: Row(children: [
-                    if (chosen != null) ...[
-                      ExcludeSemantics(
-                          child: Text(chosen.flag,
-                              style: const TextStyle(fontSize: 22))),
-                      const SizedBox(width: AppSpacing.s3),
-                    ],
-                    Expanded(
-                      child: Text(
-                        chosen == null
-                            ? l.countryPickerChoose
-                            : '${chosen.nameIn(language)} · $currency',
-                        style: AppTypography.bodyStrong(
-                            chosen == null ? c.textPrimary : c.actionText),
+                    if (chosen != null)
+                      CountryFlagTile(flag: chosen.flag, selected: true)
+                    else
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: m.tint,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(AppLucideIcons.globe,
+                            size: 18, color: m.accent),
                       ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: chosen == null
+                          ? Text(l.countryPickerChoose,
+                              style: AppTypography.bodyStrong(m.ink))
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(chosen.nameIn(language),
+                                    style:
+                                        AppTypography.bodyStrong(m.ink)),
+                                Text(currency,
+                                    style: AppTypography.caption(
+                                            m.inkFaint)
+                                        .copyWith(fontWeight: FontWeight.w700)),
+                              ],
+                            ),
                     ),
                     Icon(Icons.expand_more_rounded,
-                        color: chosen == null ? c.textPrimary : c.actionText),
+                        color: chosen == null
+                            ? m.inkFaint
+                            : m.accent),
                   ]),
                 ),
               ),

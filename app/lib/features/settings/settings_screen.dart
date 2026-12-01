@@ -453,7 +453,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 icon: AppLucideIcons.zap,
                 title: l10n.setAppleShortcut,
                 subtitle: l10n.setAppleShortcutSub,
-                onTap: () => showIosShortcutSheet(context),
+                onTap: () => IosShortcutGuideScreen.open(context),
               ),
           ]),
         ),
@@ -1066,6 +1066,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _savingPrefs = true);
     try {
       await ref.read(saveNotificationPreferencesUseCaseProvider).call(preferences);
+      await NativeCaptureBridge.setSavedCaptureNotificationsEnabled(
+          preferences.captureLight);
       unawaited(NativeCaptureBridge.setHideCaptureDetails(
           preferences.hideLockScreenContent));
       if (mounted) refreshNotificationPreferences(ref);
@@ -2863,7 +2865,7 @@ class _CaptureHealthTile extends StatelessWidget {
               label: context.l10n.setCheck,
               height: 40,
               onTap:
-                  Platform.isIOS ? () => showIosShortcutSheet(context) : null,
+                  Platform.isIOS ? () => IosShortcutGuideScreen.open(context) : null,
             ),
           ],
         ],

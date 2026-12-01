@@ -1,6 +1,6 @@
 # The native launch resources are hand-generated, NOT produced by
-# `dart run flutter_native_splash:create`: the gold coin
-# (assets/qirsh/qirsh_coin_gold.png) at 118pt/118dp, centred on
+# `dart run flutter_native_splash:create`: the blue coin
+# (assets/qirsh/qirsh_coin.png) at 118pt/118dp, centred on
 # AppBrandBlue.deep (#011341), identical in light and dark, so the native
 # launch screen matches the first frame of `AppBootLoader` pixel-for-pixel.
 # Running the generator would rescale the image and break that match.
@@ -10,9 +10,9 @@
 # drawable/launch_splash_icon.xml and values*-v31/styles.xml.
 flutter_native_splash:
   color: "#011341"
-  image: assets/qirsh/qirsh_coin_gold.png
+  image: assets/qirsh/qirsh_coin.png
   color_dark: "#011341"
-  image_dark: assets/qirsh/qirsh_coin_gold.png
+  image_dark: assets/qirsh/qirsh_coin.png
   android: true
   ios: true
   web: false

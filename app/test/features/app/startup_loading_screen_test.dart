@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_companion/core/startup/bootstrap_runner.dart';
+import 'package:money_companion/core/theme/app_assets.dart';
 import 'package:money_companion/core/theme/app_theme.dart';
 import 'package:money_companion/features/app/startup_loading_screen.dart';
 import 'package:money_companion/l10n/app_localizations.dart';
@@ -51,7 +52,8 @@ const _cases = <_Copy>[
 void main() {
   for (final c in _cases) {
     group('startup loading screen (${c.lang})', () {
-      testWidgets('shows the loading body with a spinner when there is no error',
+      testWidgets(
+          'shows the loading body with a spinner when there is no error',
           (tester) async {
         await tester
             .pumpWidget(_app(StartupLoadingScreen(onRetry: () {}), c.lang));
@@ -60,6 +62,11 @@ void main() {
         // The launch loader: the coin (and, only if loading runs long, a
         // ring around it), never a separate spinner.
         expect(find.byKey(const Key('qirsh_stable_loader')), findsOneWidget);
+        final logo = tester.widget<Image>(find.descendant(
+          of: find.byKey(const Key('qirsh_stable_loader')),
+          matching: find.byType(Image),
+        ));
+        expect(logo.image, const AssetImage(AppAssets.qirshCoin));
         expect(find.text(c.preparing), findsNothing);
         expect(find.byType(Text), findsNothing,
             reason: 'normal loading must not flash between languages');

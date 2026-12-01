@@ -4158,14 +4158,18 @@ class AppDatabase extends GeneratedDatabase {
         ],
       );
     }
+    // Income uses raw_merchant for its user-visible source label. Only
+    // transfers discard the raw name, and neither type links to a merchant.
     await customUpdate(
       '''
         UPDATE transactions
-        SET merchant_id = NULL, raw_merchant = NULL,
+        SET merchant_id = NULL,
+            raw_merchant = CASE WHEN type = 'income' THEN raw_merchant END,
             updated_at = ${sqlString(nowSql)},
             $kMarkPendingIfServerBacked
         WHERE type IN ('transfer', 'income')
-          AND (merchant_id IS NOT NULL OR raw_merchant IS NOT NULL);
+          AND (merchant_id IS NOT NULL OR
+               (type = 'transfer' AND raw_merchant IS NOT NULL));
       ''',
     );
   }

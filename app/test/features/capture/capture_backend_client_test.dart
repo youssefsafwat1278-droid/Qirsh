@@ -40,8 +40,11 @@ void main() {
       installId: 'i', deviceSecret: 's', payloadId: 'p', smsText: 'sanitized',
       receivedAt: DateTime.utc(2026), allowAi: true, ownerUid: 'u', ownerGeneration: 1,
       notificationDetails: true,
+      muteSavedCapture: true,
     );
-    expect((jsonDecode(sent.body) as Map)['notificationDetails'], isTrue);
+    final body = jsonDecode(sent.body) as Map;
+    expect(body['notificationDetails'], isTrue);
+    expect(body['muteSavedCapture'], isTrue);
   });
 
   test('pending-send retry preserves payload id and AI consent', () async {

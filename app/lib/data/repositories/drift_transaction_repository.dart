@@ -258,13 +258,15 @@ class DriftTransactionRepository implements TransactionRepository {
     required TransactionEntity transaction,
     required String? categoryKey,
     String? resolvedCategoryId,
+    bool restoreIncomeLabel = false,
   }) async {
     return _db.transaction(() async {
       final normalizedCategoryKey =
           _categoryKeyForType(transaction.type, categoryKey);
       final isIncome = transaction.type == TransactionTypeEntity.income;
       final normalizedMerchant = transaction.type == TransactionTypeEntity.transfer ||
-              (isIncome && transaction.source != TransactionSourceEntity.unknown)
+              (isIncome && !restoreIncomeLabel &&
+                  transaction.source != TransactionSourceEntity.unknown)
           ? null
           : transaction.rawMerchant?.trim();
       final merchantId = isIncome ||
@@ -1557,6 +1559,22 @@ class DriftTransactionRepository implements TransactionRepository {
     final accountClause = _accountClause(accountId, tableAlias: 't');
     final rows = await _db.customSelect(
       '''
+        WITH ranked AS (
+          SELECT t.*, ROW_NUMBER() OVER (
+            PARTITION BY t.merchant_id, UPPER(t.currency)
+            ORDER BY t.occurred_at DESC, t.id DESC
+          ) AS recency
+          FROM transactions t
+          WHERE t.type = 'payment' AND t.status = 'confirmed'
+            AND ${_pricedOnly('t')}
+            $accountClause
+        ), intervals AS (
+          SELECT ranked.*, julianday(occurred_at) - julianday(LAG(occurred_at) OVER (
+            PARTITION BY merchant_id, UPPER(currency)
+            ORDER BY occurred_at, id
+          )) AS gap_days
+          FROM ranked WHERE recency <= 3
+        )
         SELECT mid, name, currency, sum_m, cnt, months FROM (
           SELECT m.id AS mid, m.raw_name AS name,
                  MAX(UPPER(t.currency)) AS currency,
@@ -1564,19 +1582,18 @@ class DriftTransactionRepository implements TransactionRepository {
                  COUNT(*) AS cnt,
                  MIN(t.amount_minor) AS min_m,
                  MAX(t.amount_minor) AS max_m,
-                 COUNT(DISTINCT strftime('%Y-%m', t.occurred_at)) AS months
-          FROM transactions t
+                 COUNT(DISTINCT strftime('%Y-%m', t.occurred_at)) AS months,
+                 MIN(t.gap_days) AS min_gap, MAX(t.gap_days) AS max_gap
+          FROM intervals t
           INNER JOIN merchants m ON m.id = t.merchant_id
-          WHERE t.type = 'payment' AND t.status = 'confirmed'
-            AND ${_pricedOnly('t')}
-            $accountClause
           GROUP BY t.merchant_id, UPPER(t.currency)
         )
         -- MALI-026 (B8-3 §16 correction): the recurrence-STABILITY gate is a pure
         -- INTEGER heuristic — |max-min| <= 15% of the exact average — expressed
         -- as `(max-min)*cnt*100 <= sum*15` so no floating money is constructed.
         -- The monetary estimate itself (sum/cnt) is built EXACTLY in Dart below.
-        WHERE months >= 2 AND (max_m - min_m) * cnt * 100 <= sum_m * 15
+        WHERE months >= 2 AND min_gap >= 25 AND max_gap <= 36
+          AND (max_m - min_m) * cnt * 100 <= sum_m * 15
         ORDER BY sum_m DESC;
       ''',
       variables: _accountVars(accountId),

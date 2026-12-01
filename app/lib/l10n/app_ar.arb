@@ -2488,6 +2488,7 @@
   "bdsOptionalNote": "ملاحظة اختيارية",
   "bdsRecordFailed": "تعذّر تسجيل الدفعة الآن. حاول مجددًا.",
   "bdsSavedButNotLinked": "تم حفظ العملية، لكن تعذّر ربط الدفعة. أعد المحاولة ولن تتكرر العملية.",
+  "bdsLinkPayment": "ربط عملية موجودة",
   "bdsRecord": "تسجيل",
   "bdsPaymentRecorded": "تم تسجيل الدفعة وأضيفت للعمليات.",
   "bdsDeleteBillTitle": "حذف الفاتورة؟",

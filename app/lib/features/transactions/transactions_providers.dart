@@ -536,6 +536,10 @@ final billsViewProvider = FutureProvider<BillsView>((ref) async {
   final suggestions = (await ref
           .watch(transactionRepositoryProvider)
           .recurringCandidates(accountId: activeAccount?.id))
+      .where((item) => !bills.any((bill) =>
+          bill.type == BillType.subscription &&
+          bill.merchantId == item.merchantId &&
+          bill.amountMoney.currency == item.currency))
       .map(
         (item) => BillSuggestion(
           merchantId: item.merchantId,

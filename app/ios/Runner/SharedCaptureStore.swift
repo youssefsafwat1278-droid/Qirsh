@@ -33,6 +33,7 @@ enum SharedCaptureStore {
   private static let consentMirrorKey = "capture_consent_mirror_v1"
   private static let contractV2Key = "capture_contract_v2"
   private static let notifyV2Key = "capture_notify_v2"
+  private static let muteSavedCaptureKey = "capture_mute_saved"
   private static let hideCaptureDetailsKey = "capture_hide_details"
   private static let notificationLanguageKey = "capture_notification_language"
   private static let expiredUnboundCountKey = "capture_unbound_expired_count_v1"
@@ -746,6 +747,14 @@ enum SharedCaptureStore {
   static func setHideCaptureDetails(_ hide: Bool) {
     defaults?.set(hide, forKey: hideCaptureDetailsKey)
     defaults?.synchronize()
+  }
+
+  static func setSavedCaptureNotificationsEnabled(_ enabled: Bool) {
+    defaults?.set(!enabled, forKey: muteSavedCaptureKey)
+  }
+
+  static var savedCaptureNotificationsEnabled: Bool {
+    !(defaults?.bool(forKey: muteSavedCaptureKey) ?? false)
   }
 
   static var hidesCaptureDetails: Bool {
